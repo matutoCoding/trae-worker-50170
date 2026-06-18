@@ -134,14 +134,46 @@
   padding: $spacing-xs 0;
 }
 
+.breakdownInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
 .breakdownTime {
   font-size: $font-size-sm;
   color: $color-text-secondary;
 }
 
+.breakdownCoach {
+  font-size: $font-size-xs;
+  color: $color-primary;
+}
+
 .breakdownPrice {
   font-size: $font-size-sm;
   font-weight: $font-weight-semibold;
+  color: $color-price;
+}
+
+.breakdownTotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: $spacing-sm;
+  margin-top: $spacing-sm;
+  border-top: 2rpx dashed $color-border-light;
+}
+
+.breakdownTotalLabel {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.breakdownTotalPrice {
+  font-size: $font-size-md;
+  font-weight: $font-weight-bold;
   color: $color-price;
 }
 

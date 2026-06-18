@@ -30,7 +30,8 @@ const HomePage: React.FC = () => {
     getCoachPrice,
     getTotalPrice,
     loadCourtSlots,
-    isSelectedSlotsContinuous
+    isSelectedSlotsContinuous,
+    getSplitBookingPreview
   } = useBookingStore()
 
   const dateList = useMemo(() => getDateList(7), [])
@@ -44,10 +45,14 @@ const HomePage: React.FC = () => {
   const currentSlots = courtSlots[`${selectedCourtId}-${selectedDate}`] || []
   const selectedCoach = coaches.find((c) => c.id === selectedCoachId)
 
-  const slotGroups = useMemo(() => {
-    if (selectedSlots.length === 0) return []
-    return mergeAdjacentSlots(selectedSlots)
-  }, [selectedSlots])
+  const splitPreview = useMemo(() => {
+    return getSplitBookingPreview()
+  }, [selectedSlots, selectedCoachId, coachHours, getSplitBookingPreview])
+
+  const displayTotalPrice = useMemo(() => {
+    if (splitPreview.length === 0) return 0
+    return splitPreview.reduce((sum, p) => sum + p.totalPrice, 0)
+  }, [splitPreview])
 
   const availableCoaches = useMemo(
     () => coaches.filter((c) => c.status === 'available'),
@@ -68,10 +73,10 @@ const HomePage: React.FC = () => {
       date: selectedDate,
       court: selectedCourtId,
       slots: selectedSlots.length,
-      groups: slotGroups.length,
+      groups: splitPreview.length,
       coach: selectedCoachId
     })
-  }, [selectedDate, selectedCourtId, selectedSlots, slotGroups.length, selectedCoachId])
+  }, [selectedDate, selectedCourtId, selectedSlots, splitPreview.length, selectedCoachId])
 
   const handleCourtSelect = (court: Court) => {
     if (court.status === 'maintenance') {
@@ -100,9 +105,12 @@ const HomePage: React.FC = () => {
     }
 
     if (!isContinuous) {
+      const breakdown = splitPreview.map((p, i) =>
+        `${i + 1}. ${p.startTime}-${p.endTime} · ¥${p.totalPrice.toFixed(2)}`
+      ).join('\n')
       Taro.showModal({
-        title: '时段不连续',
-        content: `您选择了 ${slotGroups.length} 段不连续的时段，将拆分为 ${slotGroups.length} 个订单分别计费，是否继续？`,
+        title: `将拆分为 ${splitPreview.length} 个订单`,
+        content: `合计 ¥${displayTotalPrice.toFixed(2)}\n\n${breakdown}`,
         confirmText: '继续预约',
         cancelText: '我再想想',
         success: (res) => {
@@ -171,31 +179,36 @@ const HomePage: React.FC = () => {
           {totalHours > 0 && !isContinuous && (
             <View className={styles.warningBar}>
               <Text className={styles.warningText}>
-                ⚠️ 时段不连续，将拆分为 <Text className={styles.warningHighlight}>{slotGroups.length} 个订单</Text>
+                ⚠️ 时段不连续，将拆分为 <Text className={styles.warningHighlight}>{splitPreview.length} 个订单</Text>
                 ，每单独立按阶梯计费
               </Text>
             </View>
           )}
 
-          {totalHours > 0 && slotGroups.length > 0 && (
+          {totalHours > 0 && splitPreview.length > 0 && (
             <View className={styles.breakdownCard}>
               <Text className={styles.breakdownTitle}>📋 订单明细</Text>
-              {slotGroups.map((group, idx) => {
-                const startTime = group[0].startTime
-                const endTime = group[group.length - 1].endTime
-                const dur = group.length
-                const { total } = getSelectedPriceInfo()
-                const perGroupTotal =
-                  slotGroups.length === 1 ? total : (total / slotGroups.length).toFixed(2)
-                return (
-                  <View key={idx} className={styles.breakdownItem}>
+              {splitPreview.map((item, idx) => (
+                <View key={idx} className={styles.breakdownItem}>
+                  <View className={styles.breakdownInfo}>
                     <Text className={styles.breakdownTime}>
-                      第{idx + 1}单 · {startTime}-{endTime}
+                      第{idx + 1}单 · {item.startTime}-{item.endTime}
                     </Text>
-                    <Text className={styles.breakdownPrice}>¥{perGroupTotal}</Text>
+                    {item.coachHours > 0 && (
+                      <Text className={styles.breakdownCoach}>
+                        + {item.coachHours}h教练
+                      </Text>
+                    )}
                   </View>
-                )
-              })}
+                  <Text className={styles.breakdownPrice}>¥{item.totalPrice.toFixed(2)}</Text>
+                </View>
+              ))}
+              {splitPreview.length > 1 && (
+                <View className={styles.breakdownTotal}>
+                  <Text className={styles.breakdownTotalLabel}>合计</Text>
+                  <Text className={styles.breakdownTotalPrice}>¥{displayTotalPrice.toFixed(2)}</Text>
+                </View>
+              )}
             </View>
           )}
         </>
@@ -279,7 +292,7 @@ const HomePage: React.FC = () => {
                 )}
               </Text>
             </View>
-            <Text className={styles.summaryPrice}>¥{totalPrice.toFixed(2)}</Text>
+            <Text className={styles.summaryPrice}>¥{displayTotalPrice.toFixed(2)}</Text>
           </View>
         )}
         <Button
@@ -290,8 +303,8 @@ const HomePage: React.FC = () => {
           {totalHours === 0
             ? '请选择时段'
             : isContinuous
-              ? `确认预约 · ¥${totalPrice.toFixed(2)}`
-              : `生成${slotGroups.length}个订单 · ¥${totalPrice.toFixed(2)}`}
+              ? `确认预约 · ¥${displayTotalPrice.toFixed(2)}`
+              : `生成${splitPreview.length}个订单 · ¥${displayTotalPrice.toFixed(2)}`}
         </Button>
       </View>
     </View>

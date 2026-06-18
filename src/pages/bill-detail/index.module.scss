@@ -244,6 +244,30 @@
   color: $color-price;
 }
 
+.totalValueSaved {
+  font-size: $font-size-sm;
+  color: $color-primary;
+  font-weight: $font-weight-semibold;
+}
+
+.savedBanner {
+  margin-top: $spacing-md;
+  padding: $spacing-sm $spacing-md;
+  background: $color-primary-bg;
+  border-radius: $radius-md;
+  text-align: center;
+}
+
+.savedBannerText {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.savedBannerAmount {
+  color: $color-primary;
+  font-weight: $font-weight-bold;
+}
+
 .emptyState {
   display: flex;
   flex-direction: column;

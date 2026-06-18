@@ -43,6 +43,17 @@ interface BookingState {
   resetPriceTiers: () => void
 
   isSelectedSlotsContinuous: () => boolean
+  getSlotGroupPriceInfo: (slots: TimeSlot[]) => { total: number; detail: any[]; duration: number }
+  getSplitBookingPreview: () => Array<{
+    startTime: string
+    endTime: string
+    duration: number
+    courtPrice: number
+    coachPrice: number
+    totalPrice: number
+    priceDetail: any[]
+    coachHours: number
+  }>
 }
 
 export const useBookingStore = create<BookingState>((set, get) => ({
@@ -168,6 +179,45 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     return groups.length === 1
   },
 
+  getSlotGroupPriceInfo: (slots) => {
+    const duration = slots.reduce((sum, s) => sum + s.duration, 0)
+    const tiers = get().priceTiers
+    const { total, detail } = calculatePriceByHours(duration, tiers)
+    return { total, detail, duration }
+  },
+
+  getSplitBookingPreview: () => {
+    const { selectedSlots, selectedCoachId, coaches, coachHours } = get()
+    if (selectedSlots.length === 0) return []
+
+    const groups = mergeAdjacentSlots(selectedSlots)
+    const coach = coaches.find((c) => c.id === selectedCoachId)
+
+    return groups.map((group) => {
+      const timeRange = getGroupTimeRange(group)
+      const { total: courtPrice, detail } = get().getSlotGroupPriceInfo(group)
+
+      let groupCoachHours = 0
+      let groupCoachPrice = 0
+      if (coach && coachHours > 0) {
+        const totalDuration = get().getSelectedTotalHours()
+        groupCoachHours = Math.max(1, Math.round((timeRange.duration / totalDuration) * coachHours))
+        groupCoachPrice = coach.pricePerHour * groupCoachHours
+      }
+
+      return {
+        startTime: timeRange.startTime,
+        endTime: timeRange.endTime,
+        duration: timeRange.duration,
+        courtPrice,
+        coachPrice: groupCoachPrice,
+        totalPrice: Math.round((courtPrice + groupCoachPrice) * 100) / 100,
+        priceDetail: detail,
+        coachHours: groupCoachHours
+      }
+    })
+  },
+
   createBooking: () => {
     const {
       selectedSlots,
@@ -188,13 +238,20 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
     const groups = mergeAdjacentSlots(selectedSlots)
     const coach = coaches.find((c) => c.id === selectedCoachId)
-    const coachFeePerBooking = coach ? coach.pricePerHour * coachHours : 0
+    const totalDuration = selectedSlots.reduce((sum, s) => sum + s.duration, 0)
 
     const createdBookings: Booking[] = []
 
     groups.forEach((group, groupIdx) => {
       const timeRange = getGroupTimeRange(group)
       const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
+
+      let groupCoachHours = 0
+      let groupCoachFee = 0
+      if (coach && coachHours > 0) {
+        groupCoachHours = Math.max(1, Math.round((timeRange.duration / totalDuration) * coachHours))
+        groupCoachFee = coach.pricePerHour * groupCoachHours
+      }
 
       const booking: Booking = {
         id: `B${Date.now()}-${groupIdx}`,
@@ -209,16 +266,12 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         slots: group.map((s) => s.id),
         isMerged: group.length > 1,
         status: 'active',
-        totalPrice: courtTotal,
+        totalPrice: Math.round((courtTotal + groupCoachFee) * 100) / 100,
         priceDetail: detail,
         coachId: coach?.id,
         coachName: coach?.name,
-        coachHours: coach ? coachHours : undefined,
+        coachHours: coach && coachHours > 0 ? groupCoachHours : undefined,
         createdAt: new Date().toISOString()
-      }
-
-      if (coach && coachHours > 0) {
-        booking.totalPrice = Math.round((courtTotal + coachFeePerBooking) * 100) / 100
       }
 
       createdBookings.push(booking)
@@ -236,7 +289,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
   },
 
   cancelBooking: (bookingId, slotIds) => {
-    const { bookings, priceTiers } = get()
+    const { bookings, priceTiers, coaches } = get()
     const booking = bookings.find((b) => b.id === bookingId)
     if (!booking) return false
 
@@ -253,29 +306,54 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const keepSlotIds = booking.slots.filter((sid) => !slotIds.includes(sid))
     const allSlots = generateTimeSlots(booking.courtId, booking.date)
     const keepSlots = allSlots.filter((s) => keepSlotIds.includes(s.id))
-    const groups = mergeAdjacentSlots(keepSlots)
+    const cancelledSlots = allSlots.filter((s) => slotIds.includes(s.id))
+    const keepGroups = mergeAdjacentSlots(keepSlots)
+    const cancelledGroups = mergeAdjacentSlots(cancelledSlots)
 
     const updatedBookings = bookings.filter((b) => b.id !== bookingId)
 
-    const cancelledBooking: Booking = {
-      ...booking,
-      id: `${bookingId}-CAN`,
-      status: 'cancelled',
-      slots: slotIds,
-      duration: slotIds.length
-    }
-    updatedBookings.push(cancelledBooking)
+    const coach = booking.coachId ? coaches.find((c) => c.id === booking.coachId) : null
 
-    groups.forEach((group, idx) => {
+    cancelledGroups.forEach((group, idx) => {
       const timeRange = getGroupTimeRange(group)
       const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
 
-      let totalPrice = courtTotal
-      if (booking.coachId && booking.coachHours) {
-        const coach = get().coaches.find((c) => c.id === booking.coachId)
-        if (coach) {
-          totalPrice = courtTotal + coach.pricePerHour * (booking.coachHours || 0)
-        }
+      let groupCoachHours = 0
+      let groupCoachFee = 0
+      if (coach && booking.coachHours) {
+        const cancelledDuration = cancelledSlots.reduce((sum, s) => sum + s.duration, 0)
+        const groupRatio = timeRange.duration / cancelledDuration
+        const originalCoachRatio = (booking.coachHours || 0) / booking.duration
+        groupCoachHours = Math.max(1, Math.round(timeRange.duration * originalCoachRatio * groupRatio))
+        groupCoachFee = coach.pricePerHour * groupCoachHours
+      }
+
+      const cancelledBooking: Booking = {
+        ...booking,
+        id: `${bookingId}-CAN${idx}`,
+        status: 'cancelled',
+        startTime: timeRange.startTime,
+        endTime: timeRange.endTime,
+        duration: timeRange.duration,
+        slots: group.map((s) => s.id),
+        isMerged: group.length > 1,
+        totalPrice: Math.round((courtTotal + groupCoachFee) * 100) / 100,
+        priceDetail: detail,
+        coachHours: coach && booking.coachHours ? groupCoachHours : undefined
+      }
+      updatedBookings.push(cancelledBooking)
+    })
+
+    keepGroups.forEach((group, idx) => {
+      const timeRange = getGroupTimeRange(group)
+      const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
+
+      let groupCoachHours = 0
+      let groupCoachFee = 0
+      if (coach && booking.coachHours) {
+        const originalCoachRatio = (booking.coachHours || 0) / booking.duration
+        groupCoachHours = Math.max(1, Math.round(timeRange.duration * originalCoachRatio))
+        groupCoachFee = coach.pricePerHour * groupCoachHours
       }
 
       const newBooking: Booking = {
@@ -286,15 +364,16 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         duration: timeRange.duration,
         slots: group.map((s) => s.id),
         isMerged: group.length > 1,
-        totalPrice: Math.round(totalPrice * 100) / 100,
+        totalPrice: Math.round((courtTotal + groupCoachFee) * 100) / 100,
         priceDetail: detail,
+        coachHours: coach && booking.coachHours ? groupCoachHours : undefined,
         status: 'active'
       }
       updatedBookings.push(newBooking)
     })
 
     set({ bookings: updatedBookings })
-    console.log('[Booking] Split booking:', bookingId, 'into', groups.length, 'active segments + 1 cancelled')
+    console.log('[Booking] Split booking:', bookingId, 'into', keepGroups.length, 'active +', cancelledGroups.length, 'cancelled')
     return true
   },
 

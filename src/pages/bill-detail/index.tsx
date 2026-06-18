@@ -37,14 +37,22 @@ const BillDetailPage: React.FC = () => {
     return coach.pricePerHour * booking.coachHours
   }, [booking, coaches])
 
-  const originalPrice = useMemo(() => {
+  const originalCourtPrice = useMemo(() => {
     if (!booking) return 0
     return booking.duration * (priceTiers[0]?.unitPrice || 120)
   }, [booking, priceTiers])
 
+  const originalTotal = useMemo(() => {
+    return originalCourtPrice + coachFee
+  }, [originalCourtPrice, coachFee])
+
   const savedAmount = useMemo(() => {
-    return Math.max(0, Math.round((originalPrice - courtFeeTotal) * 100) / 100)
-  }, [originalPrice, courtFeeTotal])
+    return Math.max(0, Math.round((originalCourtPrice - courtFeeTotal) * 100) / 100)
+  }, [originalCourtPrice, courtFeeTotal])
+
+  const finalTotal = useMemo(() => {
+    return Math.round((courtFeeTotal + coachFee) * 100) / 100
+  }, [courtFeeTotal, coachFee])
 
   if (!booking) {
     return (
@@ -135,14 +143,10 @@ const BillDetailPage: React.FC = () => {
               <Text className={styles.priceAmount}>¥{courtFeeTotal.toFixed(2)}</Text>
             </View>
           )}
-
-          {savedAmount > 0 && (
-            <View className={styles.savedRow}>
-              <Text className={styles.savedText}>
-                🎉 阶梯优惠已省 <Text className={styles.savedAmount}>¥{savedAmount.toFixed(2)}</Text>
-              </Text>
-            </View>
-          )}
+          <View className={styles.priceRow}>
+            <Text className={styles.tierName}>场地费小计</Text>
+            <Text className={styles.priceAmount}>¥{courtFeeTotal.toFixed(2)}</Text>
+          </View>
         </View>
       </View>
 
@@ -165,26 +169,27 @@ const BillDetailPage: React.FC = () => {
         <Text className={styles.sectionTitle}>📊 费用合计</Text>
         <View className={styles.totalCard}>
           <View className={styles.totalRow}>
-            <Text className={styles.totalLabel}>场地费</Text>
-            <Text className={styles.totalValue}>¥{courtFeeTotal.toFixed(2)}</Text>
+            <Text className={styles.totalLabel}>原价（{booking.duration}h）</Text>
+            <Text className={styles.totalValue}>¥{originalTotal.toFixed(2)}</Text>
           </View>
-          {booking.coachName && (
-            <View className={styles.totalRow}>
-              <Text className={styles.totalLabel}>教练费</Text>
-              <Text className={styles.totalValue}>¥{coachFee.toFixed(2)}</Text>
-            </View>
-          )}
           {savedAmount > 0 && (
             <View className={styles.totalRow}>
-              <Text className={styles.totalLabel}>优惠减免</Text>
-              <Text className={styles.totalValue}>-¥{savedAmount.toFixed(2)}</Text>
+              <Text className={styles.totalLabel}>阶梯优惠</Text>
+              <Text className={styles.totalValueSaved}>-¥{savedAmount.toFixed(2)}</Text>
             </View>
           )}
           <View className={styles.totalDivider}></View>
           <View className={styles.totalRow}>
             <Text className={styles.totalFinalLabel}>应付金额</Text>
-            <Text className={styles.totalFinalValue}>¥{booking.totalPrice.toFixed(2)}</Text>
+            <Text className={styles.totalFinalValue}>¥{finalTotal.toFixed(2)}</Text>
           </View>
+          {savedAmount > 0 && (
+            <View className={styles.savedBanner}>
+              <Text className={styles.savedBannerText}>
+                🎉 本单已优惠 <Text className={styles.savedBannerAmount}>¥{savedAmount.toFixed(2)}</Text>
+              </Text>
+            </View>
+          )}
         </View>
       </View>
 
