@@ -11,7 +11,15 @@ import styles from './index.module.scss'
 type TabType = 'all' | 'active' | 'completed' | 'cancelled'
 
 const OrdersPage: React.FC = () => {
-  const { bookings, currentMember, cancelBooking, priceTiers } = useBookingStore()
+  const {
+    bookings,
+    currentMember,
+    cancelBooking,
+    cancelBookingWithRefund,
+    priceTiers,
+    getRefundsByBookingId,
+    coaches
+  } = useBookingStore()
   const [activeTab, setActiveTab] = useState<TabType>('all')
   const [partialCancelVisible, setPartialCancelVisible] = useState(false)
   const [currentBooking, setCurrentBooking] = useState<Booking | null>(null)
@@ -41,19 +49,39 @@ const OrdersPage: React.FC = () => {
     return allSlots.filter((s) => currentBooking.slots.includes(s.id))
   }, [currentBooking])
 
-  const refundAmount = useMemo(() => {
-    if (!currentBooking || cancelSlotIds.length === 0) return 0
+  const refundInfo = useMemo(() => {
+    if (!currentBooking || cancelSlotIds.length === 0) {
+      return { refundAmount: 0, cancelledCourtFee: 0, cancelledCoachFee: 0 }
+    }
     const cancelHours = cancelSlotIds.length
-    const keepHours = currentBooking.slots.length - cancelSlotIds.length
-
-    const keepTier = priceTiers.find((t) => {
-      if (t.maxHours === null) return keepHours >= t.minHours
-      return keepHours >= t.minHours && keepHours < t.maxHours
-    })
-
-    const unitPrice = keepTier?.unitPrice || priceTiers[0]?.unitPrice || 100
-    return Math.round(cancelHours * unitPrice * 0.8 * 100) / 100
-  }, [currentBooking, cancelSlotIds, priceTiers])
+    const originalRatio = cancelHours / currentBooking.slots.length
+    const originalCoachHours = currentBooking.coachHours || 0
+    const floorCoachHours = Math.floor(originalRatio * originalCoachHours)
+    let coachFeeInCancelled = 0
+    if (currentBooking.coachId && originalCoachHours > 0) {
+      const coach = coaches.find((c) => c.id === currentBooking.coachId)
+      if (coach) {
+        coachFeeInCancelled = floorCoachHours * coach.pricePerHour
+      }
+    }
+    const priceDetail = currentBooking.priceDetail || []
+    let cancelledCourtFee = 0
+    let hoursLeftToCancel = cancelHours
+    for (const tier of priceDetail) {
+      if (hoursLeftToCancel <= 0) break
+      const hoursInTier = Math.min(tier.hours, hoursLeftToCancel)
+      cancelledCourtFee += hoursInTier * tier.unitPrice
+      hoursLeftToCancel -= hoursInTier
+    }
+    if (cancelledCourtFee === 0) {
+      cancelledCourtFee = cancelHours * (priceTiers[0]?.unitPrice || 120)
+    }
+    return {
+      refundAmount: Math.round((cancelledCourtFee + coachFeeInCancelled) * 100) / 100,
+      cancelledCourtFee: Math.round(cancelledCourtFee * 100) / 100,
+      cancelledCoachFee: Math.round(coachFeeInCancelled * 100) / 100
+    }
+  }, [currentBooking, cancelSlotIds, priceTiers, coaches])
 
   const tabs: { key: TabType; label: string }[] = [
     { key: 'all', label: '全部' },
@@ -63,14 +91,29 @@ const OrdersPage: React.FC = () => {
   ]
 
   const handleCancel = (booking: Booking) => {
-    const success = cancelBooking(booking.id)
-    if (success) {
-      Taro.showToast({ title: '已取消预约', icon: 'success' })
-      console.log('[OrdersPage] Cancelled booking:', booking.id)
-    } else {
-      Taro.showToast({ title: '取消失败', icon: 'error' })
-      console.error('[OrdersPage] Failed to cancel booking:', booking.id)
-    }
+    Taro.showModal({
+      title: '确认取消预约',
+      content: `将取消 ${booking.startTime}-${booking.endTime} 的预约，费用 ¥${booking.totalPrice.toFixed(2)} 将退回余额，确定取消？`,
+      confirmText: '确认取消',
+      cancelText: '再想想',
+      success: (res) => {
+        if (res.confirm) {
+          const result = cancelBookingWithRefund(booking.id)
+          if (result.success) {
+            Taro.showModal({
+              title: '取消成功 ✓',
+              content: `${result.message}\n\n订单号：${booking.id}\n原支付金额：¥${booking.totalPrice.toFixed(2)}\n退款金额：¥${result.refund?.refundAmount.toFixed(2) || '0.00'}\n退款方式：退回会员余额`,
+              showCancel: false,
+              confirmText: '好的'
+            })
+            console.log('[OrdersPage] Cancelled + refund:', booking.id, result.refund?.id)
+          } else {
+            Taro.showToast({ title: result.message, icon: 'error' })
+            console.error('[OrdersPage] Failed to cancel:', booking.id, result.message)
+          }
+        }
+      }
+    })
   }
 
   const handlePartialCancel = (booking: Booking) => {
@@ -92,20 +135,25 @@ const OrdersPage: React.FC = () => {
     }
 
     Taro.showModal({
-      title: '确认退订',
-      content: `确定退订 ${cancelSlotIds.length} 个时段吗？剩余时段将拆分为新订单重新计价。`,
+      title: '确认部分退订',
+      content: `将退订 ${cancelSlotIds.length} 小时的时段，预计退还 ¥${refundInfo.refundAmount.toFixed(2)} 到余额。\n\n场地费：¥${refundInfo.cancelledCourtFee.toFixed(2)}\n${refundInfo.cancelledCoachFee > 0 ? `教练费：¥${refundInfo.cancelledCoachFee.toFixed(2)}\n` : ''}\n剩余时段将拆分为新订单重新计价，确定退订？`,
       confirmText: '确认退订',
       success: (res) => {
         if (res.confirm) {
-          const success = cancelBooking(currentBooking.id, cancelSlotIds)
-          if (success) {
-            Taro.showToast({ title: '退订成功', icon: 'success' })
+          const result = cancelBookingWithRefund(currentBooking.id, cancelSlotIds)
+          if (result.success) {
+            Taro.showModal({
+              title: '退订成功 ✓',
+              content: `${result.message}\n\n原订单：${currentBooking.id}\n已退时段：${cancelSlotIds.length}小时\n退款金额：¥${result.refund?.refundAmount.toFixed(2) || '0.00'}\n退款方式：退回会员余额\n\n剩余时段已拆分为新订单，可在进行中查看`,
+              showCancel: false,
+              confirmText: '好的'
+            })
             setPartialCancelVisible(false)
             setCurrentBooking(null)
             setCancelSlotIds([])
-            console.log('[OrdersPage] Partial cancel:', currentBooking.id, cancelSlotIds.length, 'slots')
+            console.log('[OrdersPage] Partial cancel + refund:', currentBooking.id, result.refund?.id)
           } else {
-            Taro.showToast({ title: '退订失败', icon: 'error' })
+            Taro.showToast({ title: result.message, icon: 'error' })
           }
         }
       }
@@ -209,8 +257,18 @@ const OrdersPage: React.FC = () => {
               <Text className={styles.modalInfoText}>
                 已选 <Text className={styles.modalHighlight}>{cancelSlotIds.length}</Text> 个时段
               </Text>
+              {refundInfo.cancelledCourtFee > 0 && (
+                <Text className={styles.modalInfoSub}>
+                  场地费 ¥{refundInfo.cancelledCourtFee.toFixed(2)}
+                </Text>
+              )}
+              {refundInfo.cancelledCoachFee > 0 && (
+                <Text className={styles.modalInfoSub}>
+                  教练费 ¥{refundInfo.cancelledCoachFee.toFixed(2)}
+                </Text>
+              )}
               <Text className={styles.modalInfoText}>
-                预计退还 <Text className={styles.modalHighlight}>¥{refundAmount.toFixed(2)}</Text>
+                预计退还 <Text className={styles.modalHighlight}>¥{refundInfo.refundAmount.toFixed(2)}</Text>
               </Text>
             </View>
 

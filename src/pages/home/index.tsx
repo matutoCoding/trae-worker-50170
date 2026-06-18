@@ -28,6 +28,8 @@ const HomePage: React.FC = () => {
     getSelectedTotalHours,
     getSelectedPriceInfo,
     getCoachPrice,
+    isCoachSlotAvailable,
+    getCoachOccupancy,
     getTotalPrice,
     loadCourtSlots,
     isSelectedSlotsContinuous,
@@ -53,6 +55,41 @@ const HomePage: React.FC = () => {
     if (splitPreview.length === 0) return 0
     return splitPreview.reduce((sum, p) => sum + p.totalPrice, 0)
   }, [splitPreview])
+
+  const coachAvailability = useMemo(() => {
+    const map: Record<string, { available: boolean; conflict: string }> = {}
+    if (splitPreview.length === 0) {
+      coaches.forEach((c) => {
+        map[c.id] = { available: c.status === 'available', conflict: '' }
+      })
+      return map
+    }
+    coaches.forEach((coach) => {
+      if (coach.status !== 'available') {
+        map[coach.id] = { available: false, conflict: coach.status === 'busy' ? '教练正在带课' : '教练休息中' }
+        return
+      }
+      let conflict = ''
+      for (const item of splitPreview) {
+        if (!isCoachSlotAvailable(coach.id, selectedDate, item.startTime, item.endTime)) {
+          const occupancy = getCoachOccupancy(coach.id, selectedDate)
+          const cb = occupancy.find(
+            (o) => {
+              const toMin = (t: string) => {
+                const [h, m] = t.split(':').map(Number)
+                return h * 60 + m
+              }
+              return toMin(item.startTime) < toMin(o.endTime) && toMin(item.endTime) > toMin(o.startTime)
+            }
+          )
+          conflict = `${item.startTime}-${item.endTime} 已被${cb?.memberName || '他人'}占用`
+          break
+        }
+      }
+      map[coach.id] = { available: conflict === '', conflict }
+    })
+    return map
+  }, [coaches, selectedDate, splitPreview, isCoachSlotAvailable, getCoachOccupancy])
 
   const availableCoaches = useMemo(
     () => coaches.filter((c) => c.status === 'available'),
@@ -91,6 +128,14 @@ const HomePage: React.FC = () => {
   }
 
   const handleCoachSelect = (coach: Coach) => {
+    const avail = coachAvailability[coach.id]
+    if (!avail?.available) {
+      Taro.showToast({
+        title: avail?.conflict || '教练不可预约',
+        icon: 'none'
+      })
+      return
+    }
     if (selectedCoachId === coach.id) {
       setSelectedCoach(null)
     } else {
@@ -111,30 +156,16 @@ const HomePage: React.FC = () => {
       Taro.showModal({
         title: `将拆分为 ${splitPreview.length} 个订单`,
         content: `合计 ¥${displayTotalPrice.toFixed(2)}\n\n${breakdown}`,
-        confirmText: '继续预约',
+        confirmText: '去支付',
         cancelText: '我再想想',
         success: (res) => {
           if (res.confirm) {
-            doCreateBooking()
+            Taro.navigateTo({ url: '/pages/booking-confirm/index' })
           }
         }
       })
     } else {
-      doCreateBooking()
-    }
-  }
-
-  const doCreateBooking = () => {
-    const bookings = createBooking()
-    if (bookings && bookings.length > 0) {
-      Taro.showToast({
-        title: `预约成功·${bookings.length}单`,
-        icon: 'success'
-      })
-      if (selectedCourtId) {
-        loadCourtSlots(selectedCourtId, selectedDate)
-      }
-      console.log('[HomePage]', bookings.length, 'bookings created:', bookings.map((b) => b.id))
+      Taro.navigateTo({ url: '/pages/booking-confirm/index' })
     }
   }
 
@@ -227,21 +258,32 @@ const HomePage: React.FC = () => {
 
           <ScrollView className={styles.coachScroll} scrollX enhanced showScrollbar={false}>
             <View className={styles.coachList}>
-              {availableCoaches.map((coach) => (
-                <View
-                  key={coach.id}
-                  className={classnames(
-                    styles.coachItem,
-                    selectedCoachId === coach.id && styles.coachSelected
-                  )}
-                  onClick={() => handleCoachSelect(coach)}
-                >
-                  <Image className={styles.coachAvatar} src={coach.avatar} mode="aspectFill" />
-                  <Text className={styles.coachName}>{coach.name}</Text>
-                  <Text className={styles.coachLevel}>{coach.level}</Text>
-                  <Text className={styles.coachPrice}>¥{coach.pricePerHour}/h</Text>
-                </View>
-              ))}
+              {coaches.map((coach) => {
+                const avail = coachAvailability[coach.id]
+                const disabled = !avail?.available
+                const isSelected = selectedCoachId === coach.id && !disabled
+                return (
+                  <View
+                    key={coach.id}
+                    className={classnames(
+                      styles.coachItem,
+                      isSelected && styles.coachSelected,
+                      disabled && styles.coachDisabled
+                    )}
+                    onClick={() => handleCoachSelect(coach)}
+                  >
+                    <Image className={styles.coachAvatar} src={coach.avatar} mode="aspectFill" />
+                    {disabled && avail?.conflict && (
+                      <View className={styles.coachConflictTag}>
+                        <Text>{avail.conflict}</Text>
+                      </View>
+                    )}
+                    <Text className={styles.coachName}>{coach.name}</Text>
+                    <Text className={styles.coachLevel}>{coach.level}</Text>
+                    <Text className={styles.coachPrice}>¥{coach.pricePerHour}/h</Text>
+                  </View>
+                )
+              })}
             </View>
           </ScrollView>
 
@@ -303,8 +345,8 @@ const HomePage: React.FC = () => {
           {totalHours === 0
             ? '请选择时段'
             : isContinuous
-              ? `确认预约 · ¥${displayTotalPrice.toFixed(2)}`
-              : `生成${splitPreview.length}个订单 · ¥${displayTotalPrice.toFixed(2)}`}
+              ? `去支付 · ¥${displayTotalPrice.toFixed(2)}`
+              : `生成${splitPreview.length}单 · 去支付 ¥${displayTotalPrice.toFixed(2)}`}
         </Button>
       </View>
     </View>

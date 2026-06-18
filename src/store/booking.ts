@@ -1,5 +1,15 @@
 import { create } from 'zustand'
-import type { TimeSlot, Booking, Court, Member, Coach, PriceTier } from '@/types'
+import type {
+  TimeSlot,
+  Booking,
+  Court,
+  Member,
+  Coach,
+  PriceTier,
+  PaymentRecord,
+  RefundRecord,
+  CoachBooking
+} from '@/types'
 import { calculatePriceByHours, getNextTierHint } from '@/utils/pricing'
 import { mergeAdjacentSlots, getGroupTimeRange, generateTimeSlots } from '@/utils/time'
 import { mockCourts, mockBookings, mockMember, mockCoaches, mockPriceTiers } from '@/data/courts'
@@ -10,6 +20,9 @@ interface BookingState {
   coaches: Coach[]
   bookings: Booking[]
   priceTiers: PriceTier[]
+  paymentRecords: PaymentRecord[]
+  refundRecords: RefundRecord[]
+  coachBookings: CoachBooking[]
 
   selectedDate: string
   selectedCourtId: string | null
@@ -27,15 +40,44 @@ interface BookingState {
   setCoachHours: (hours: number) => void
 
   createBooking: () => Booking[] | null
+  processPaymentAndCreateBooking: () => {
+    success: boolean
+    message: string
+    bookings?: Booking[]
+    payment?: PaymentRecord
+  }
   cancelBooking: (bookingId: string, slotIds?: string[]) => boolean
+  cancelBookingWithRefund: (
+    bookingId: string,
+    slotIds?: string[],
+    reason?: string
+  ) => {
+    success: boolean
+    message: string
+    refund?: RefundRecord
+  }
 
   getSelectedTotalHours: () => number
   getSelectedPriceInfo: () => { total: number; detail: any[]; hint: any }
   getCoachPrice: () => number
   getTotalPrice: () => number
+  getPaymentSummary: () => {
+    originalAmount: number
+    courtFeeTotal: number
+    coachFeeTotal: number
+    discountAmount: number
+    balanceUsed: number
+    payAmount: number
+    isBalanceSufficient: boolean
+    balanceAfter: number
+  }
 
   loadCourtSlots: (courtId: string, date: string) => void
   getBookingById: (id: string) => Booking | undefined
+  getPaymentById: (id: string) => PaymentRecord | undefined
+  getRefundsByBookingId: (bookingId: string) => RefundRecord[]
+  getCoachOccupancy: (coachId: string, date: string) => CoachBooking[]
+  isCoachSlotAvailable: (coachId: string, date: string, startTime: string, endTime: string) => boolean
 
   addPriceTier: (tier: Omit<PriceTier, 'id'>) => void
   updatePriceTier: (id: string, updates: Partial<PriceTier>) => void
@@ -56,12 +98,31 @@ interface BookingState {
   }>
 }
 
+const initialCoachBookings: CoachBooking[] = [
+  {
+    id: 'CB001',
+    coachId: 'CO001',
+    coachName: '王教练',
+    date: new Date().toISOString().split('T')[0],
+    startTime: '14:00',
+    endTime: '18:00',
+    hours: 4,
+    bookingId: 'B1002',
+    memberId: 'M002',
+    memberName: '李发球',
+    createdAt: new Date(Date.now() - 172800000).toISOString()
+  }
+]
+
 export const useBookingStore = create<BookingState>((set, get) => ({
   currentMember: mockMember,
   courts: mockCourts,
   coaches: mockCoaches,
   bookings: mockBookings,
   priceTiers: [...mockPriceTiers],
+  paymentRecords: [],
+  refundRecords: [],
+  coachBookings: initialCoachBookings,
 
   selectedDate: new Date().toISOString().split('T')[0],
   selectedCourtId: null,
@@ -192,18 +253,39 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
     const groups = mergeAdjacentSlots(selectedSlots)
     const coach = coaches.find((c) => c.id === selectedCoachId)
+    const totalDuration = get().getSelectedTotalHours()
 
-    return groups.map((group) => {
+    let groupCoachHoursList: number[] = []
+    if (coach && coachHours > 0 && groups.length > 0) {
+      const floorList = groups.map((g) => {
+        const dur = g.reduce((sum, s) => sum + s.duration, 0)
+        return Math.floor((dur / totalDuration) * coachHours)
+      })
+      const assigned = floorList.reduce((a, b) => a + b, 0)
+      let remaining = coachHours - assigned
+      const indices = groups
+        .map((_, i) => i)
+        .sort((a, b) => {
+          const durA = groups[a].reduce((sum, s) => sum + s.duration, 0)
+          const durB = groups[b].reduce((sum, s) => sum + s.duration, 0)
+          return durB - durA
+        })
+      groupCoachHoursList = [...floorList]
+      let idx = 0
+      while (remaining > 0 && idx < indices.length) {
+        groupCoachHoursList[indices[idx]] += 1
+        remaining -= 1
+        idx += 1
+      }
+      groupCoachHoursList = groupCoachHoursList.map((h) => Math.max(0, h))
+    }
+
+    return groups.map((group, groupIdx) => {
       const timeRange = getGroupTimeRange(group)
       const { total: courtPrice, detail } = get().getSlotGroupPriceInfo(group)
 
-      let groupCoachHours = 0
-      let groupCoachPrice = 0
-      if (coach && coachHours > 0) {
-        const totalDuration = get().getSelectedTotalHours()
-        groupCoachHours = Math.max(1, Math.round((timeRange.duration / totalDuration) * coachHours))
-        groupCoachPrice = coach.pricePerHour * groupCoachHours
-      }
+      const groupCoachHours = groupCoachHoursList[groupIdx] || 0
+      const groupCoachPrice = coach && groupCoachHours > 0 ? coach.pricePerHour * groupCoachHours : 0
 
       return {
         startTime: timeRange.startTime,
@@ -240,18 +322,39 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const coach = coaches.find((c) => c.id === selectedCoachId)
     const totalDuration = selectedSlots.reduce((sum, s) => sum + s.duration, 0)
 
+    let groupCoachHoursList: number[] = []
+    if (coach && coachHours > 0 && groups.length > 0) {
+      const floorList = groups.map((g) => {
+        const dur = g.reduce((sum, s) => sum + s.duration, 0)
+        return Math.floor((dur / totalDuration) * coachHours)
+      })
+      const assigned = floorList.reduce((a, b) => a + b, 0)
+      let remaining = coachHours - assigned
+      const indices = groups
+        .map((_, i) => i)
+        .sort((a, b) => {
+          const durA = groups[a].reduce((sum, s) => sum + s.duration, 0)
+          const durB = groups[b].reduce((sum, s) => sum + s.duration, 0)
+          return durB - durA
+        })
+      groupCoachHoursList = [...floorList]
+      let idx = 0
+      while (remaining > 0 && idx < indices.length) {
+        groupCoachHoursList[indices[idx]] += 1
+        remaining -= 1
+        idx += 1
+      }
+      groupCoachHoursList = groupCoachHoursList.map((h) => Math.max(0, h))
+    }
+
     const createdBookings: Booking[] = []
 
     groups.forEach((group, groupIdx) => {
       const timeRange = getGroupTimeRange(group)
       const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
 
-      let groupCoachHours = 0
-      let groupCoachFee = 0
-      if (coach && coachHours > 0) {
-        groupCoachHours = Math.max(1, Math.round((timeRange.duration / totalDuration) * coachHours))
-        groupCoachFee = coach.pricePerHour * groupCoachHours
-      }
+      const groupCoachHours = groupCoachHoursList[groupIdx] || 0
+      const groupCoachFee = coach && groupCoachHours > 0 ? coach.pricePerHour * groupCoachHours : 0
 
       const booking: Booking = {
         id: `B${Date.now()}-${groupIdx}`,
@@ -313,20 +416,41 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     const updatedBookings = bookings.filter((b) => b.id !== bookingId)
 
     const coach = booking.coachId ? coaches.find((c) => c.id === booking.coachId) : null
+    const originalCoachHours = booking.coachHours || 0
+
+    const allGroups = [...cancelledGroups, ...keepGroups]
+    const cancelledGroupCount = cancelledGroups.length
+    let allGroupCoachHours: number[] = []
+    if (coach && originalCoachHours > 0 && allGroups.length > 0) {
+      const floorList = allGroups.map((g) => {
+        const dur = g.reduce((sum, s) => sum + s.duration, 0)
+        return Math.floor((dur / booking.duration) * originalCoachHours)
+      })
+      const assigned = floorList.reduce((a, b) => a + b, 0)
+      let remaining = originalCoachHours - assigned
+      const indices = allGroups
+        .map((_, i) => i)
+        .sort((a, b) => {
+          const durA = allGroups[a].reduce((sum, s) => sum + s.duration, 0)
+          const durB = allGroups[b].reduce((sum, s) => sum + s.duration, 0)
+          return durB - durA
+        })
+      allGroupCoachHours = [...floorList]
+      let idx = 0
+      while (remaining > 0 && idx < indices.length) {
+        allGroupCoachHours[indices[idx]] += 1
+        remaining -= 1
+        idx += 1
+      }
+      allGroupCoachHours = allGroupCoachHours.map((h) => Math.max(0, h))
+    }
 
     cancelledGroups.forEach((group, idx) => {
       const timeRange = getGroupTimeRange(group)
       const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
 
-      let groupCoachHours = 0
-      let groupCoachFee = 0
-      if (coach && booking.coachHours) {
-        const cancelledDuration = cancelledSlots.reduce((sum, s) => sum + s.duration, 0)
-        const groupRatio = timeRange.duration / cancelledDuration
-        const originalCoachRatio = (booking.coachHours || 0) / booking.duration
-        groupCoachHours = Math.max(1, Math.round(timeRange.duration * originalCoachRatio * groupRatio))
-        groupCoachFee = coach.pricePerHour * groupCoachHours
-      }
+      const groupCoachHours = allGroupCoachHours[idx] || 0
+      const groupCoachFee = coach && groupCoachHours > 0 ? coach.pricePerHour * groupCoachHours : 0
 
       const cancelledBooking: Booking = {
         ...booking,
@@ -348,13 +472,9 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       const timeRange = getGroupTimeRange(group)
       const { total: courtTotal, detail } = calculatePriceByHours(timeRange.duration, priceTiers)
 
-      let groupCoachHours = 0
-      let groupCoachFee = 0
-      if (coach && booking.coachHours) {
-        const originalCoachRatio = (booking.coachHours || 0) / booking.duration
-        groupCoachHours = Math.max(1, Math.round(timeRange.duration * originalCoachRatio))
-        groupCoachFee = coach.pricePerHour * groupCoachHours
-      }
+      const globalIdx = cancelledGroupCount + idx
+      const groupCoachHours = allGroupCoachHours[globalIdx] || 0
+      const groupCoachFee = coach && groupCoachHours > 0 ? coach.pricePerHour * groupCoachHours : 0
 
       const newBooking: Booking = {
         ...booking,
@@ -374,6 +494,282 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
     set({ bookings: updatedBookings })
     console.log('[Booking] Split booking:', bookingId, 'into', keepGroups.length, 'active +', cancelledGroups.length, 'cancelled')
+    return true
+  },
+
+  getPaymentSummary: () => {
+    const { currentMember, getSplitBookingPreview, getSelectedTotalHours, priceTiers, selectedCoachId, coaches, coachHours } = get()
+    const preview = getSplitBookingPreview()
+
+    if (preview.length === 0) {
+      return {
+        originalAmount: 0,
+        courtFeeTotal: 0,
+        coachFeeTotal: 0,
+        discountAmount: 0,
+        balanceUsed: 0,
+        payAmount: 0,
+        isBalanceSufficient: true,
+        balanceAfter: currentMember.balance
+      }
+    }
+
+    const courtFeeTotal = preview.reduce((sum, p) => sum + p.courtPrice, 0)
+    const coachFeeTotal = preview.reduce((sum, p) => sum + p.coachPrice, 0)
+    const totalHours = getSelectedTotalHours()
+    const originalCourtPrice = totalHours * (priceTiers[0]?.unitPrice || 120)
+    let originalCoachPrice = 0
+    if (selectedCoachId && coachHours > 0) {
+      const coach = coaches.find((c) => c.id === selectedCoachId)
+      if (coach) originalCoachPrice = coach.pricePerHour * coachHours
+    }
+    const originalAmount = Math.round((originalCourtPrice + originalCoachPrice) * 100) / 100
+    const discountAmount = Math.max(0, Math.round((originalCourtPrice - (originalAmount - originalCourtPrice === 0 ? courtFeeTotal : courtFeeTotal)) * 100)) / 100
+    const discount = Math.max(0, Math.round((originalCourtPrice - courtFeeTotal) * 100) / 100)
+    const totalPayable = Math.round((courtFeeTotal + coachFeeTotal) * 100) / 100
+
+    const balanceUsed = Math.min(currentMember.balance, totalPayable)
+    const payAmount = Math.max(0, Math.round((totalPayable - balanceUsed) * 100) / 100)
+    const isBalanceSufficient = currentMember.balance >= totalPayable
+    const balanceAfter = Math.round((currentMember.balance - balanceUsed) * 100) / 100
+
+    return {
+      originalAmount,
+      courtFeeTotal: Math.round(courtFeeTotal * 100) / 100,
+      coachFeeTotal: Math.round(coachFeeTotal * 100) / 100,
+      discountAmount: discount,
+      balanceUsed,
+      payAmount,
+      isBalanceSufficient,
+      balanceAfter
+    }
+  },
+
+  processPaymentAndCreateBooking: () => {
+    const { createBooking, getPaymentSummary, currentMember, getSplitBookingPreview, selectedDate } = get()
+    const preview = getSplitBookingPreview()
+    if (preview.length === 0) {
+      return { success: false, message: '请先选择时段' }
+    }
+
+    const summary = getPaymentSummary()
+    if (!summary.isBalanceSufficient) {
+      return {
+        success: false,
+        message: `余额不足！还差 ¥${(summary.payAmount).toFixed(2)}，请先充值`
+      }
+    }
+
+    const coachPreviews: Array<{ coachId: string; coachName: string; hours: number; startTime: string; endTime: string }> = []
+    preview.forEach((p) => {
+      const { selectedCoachId, coaches } = get()
+      if (selectedCoachId && p.coachHours > 0) {
+        const coach = coaches.find((c) => c.id === selectedCoachId)
+        if (coach) {
+          if (!get().isCoachSlotAvailable(selectedCoachId, selectedDate, p.startTime, p.endTime)) {
+            return {
+              success: false,
+              message: `${coach.name} 在 ${p.startTime}-${p.endTime} 时段已被占用，请更换教练或时段`
+            }
+          }
+          coachPreviews.push({
+            coachId: selectedCoachId,
+            coachName: coach.name,
+            hours: p.coachHours,
+            startTime: p.startTime,
+            endTime: p.endTime
+          })
+        }
+      }
+    })
+
+    const bookings = createBooking()
+    if (!bookings || bookings.length === 0) {
+      return { success: false, message: '创建订单失败' }
+    }
+
+    const payment: PaymentRecord = {
+      id: `PAY${Date.now()}`,
+      bookingIds: bookings.map((b) => b.id),
+      memberId: currentMember.id,
+      memberName: currentMember.name,
+      originalAmount: summary.originalAmount,
+      courtFeeTotal: summary.courtFeeTotal,
+      coachFeeTotal: summary.coachFeeTotal,
+      discountAmount: summary.discountAmount,
+      balanceUsed: summary.balanceUsed,
+      payAmount: summary.payAmount,
+      payMethod: summary.payAmount === 0 ? 'balance' : 'mixed',
+      status: 'success',
+      createdAt: new Date().toISOString()
+    }
+
+    const newCoachBookings: CoachBooking[] = []
+    bookings.forEach((b, idx) => {
+      if (b.coachId && b.coachHours) {
+        newCoachBookings.push({
+          id: `CB${Date.now()}-${idx}`,
+          coachId: b.coachId,
+          coachName: b.coachName!,
+          date: b.date,
+          startTime: b.startTime,
+          endTime: b.endTime,
+          hours: b.coachHours,
+          bookingId: b.id,
+          memberId: currentMember.id,
+          memberName: currentMember.name,
+          createdAt: new Date().toISOString()
+        })
+      }
+    })
+
+    set((state) => ({
+      currentMember: {
+        ...state.currentMember,
+        balance: summary.balanceAfter
+      },
+      paymentRecords: [...state.paymentRecords, payment],
+      coachBookings: [...state.coachBookings, ...newCoachBookings]
+    }))
+
+    console.log('[Payment] Created payment', payment.id, 'for', bookings.length, 'bookings')
+    return {
+      success: true,
+      message: `支付成功！已生成 ${bookings.length} 个订单`,
+      bookings,
+      payment
+    }
+  },
+
+  cancelBookingWithRefund: (bookingId, slotIds, reason = '用户主动取消') => {
+    const { bookings, getBookingById, currentMember, coachBookings } = get()
+    const booking = bookings.find((b) => b.id === bookingId)
+    if (!booking) return { success: false, message: '订单不存在' }
+
+    const isFullCancel = !slotIds || slotIds.length === 0 || slotIds.length >= booking.slots.length
+
+    const cancelledBookingsBefore = isFullCancel ? [booking] : []
+
+    const result = get().cancelBooking(bookingId, slotIds)
+    if (!result) return { success: false, message: '取消订单失败' }
+
+    const state = get()
+    const updatedBookings = state.bookings
+    const relatedBookings = updatedBookings.filter((b) =>
+      b.id.startsWith(`${bookingId}-CAN`) || b.id.startsWith(`${bookingId}-S`) || (isFullCancel && b.id === bookingId && b.status === 'cancelled')
+    )
+
+    const cancelledBookings = updatedBookings.filter(
+      (b) => b.id.startsWith(`${bookingId}-CAN`) || (isFullCancel && b.id === bookingId && b.status === 'cancelled')
+    )
+
+    const refundAmount = cancelledBookings.reduce((sum, b) => sum + b.totalPrice, 0)
+
+    let relatedPaymentId = ''
+    const foundPayment = state.paymentRecords.find((p) => {
+      if (p.bookingIds.includes(bookingId)) return true
+      const baseId = bookingId.replace(/-CAN\d*$|-S\d*$/, '')
+      return p.bookingIds.some((id) => id.startsWith(baseId))
+    })
+    if (foundPayment) relatedPaymentId = foundPayment.id
+
+    const refund: RefundRecord = {
+      id: `REF${Date.now()}`,
+      relatedPaymentId,
+      originalBookingId: bookingId,
+      refundedBookingIds: cancelledBookings.map((b) => b.id),
+      memberId: currentMember.id,
+      memberName: currentMember.name,
+      originalPayAmount: relatedPayment ? foundPayment?.payAmount || refundAmount : refundAmount,
+      refundAmount: Math.round(refundAmount * 100) / 100,
+      refundMethod: 'balance',
+      status: 'completed',
+      reason,
+      createdAt: new Date().toISOString()
+    }
+
+    const removedCoachBookings: CoachBooking[] = []
+    const keptCoachBookings: CoachBooking[] = []
+
+    coachBookings.forEach((cb) => {
+      if (cb.bookingId === bookingId || cancelledBookings.some((b) => b.id === cb.bookingId)) {
+        removedCoachBookings.push(cb)
+      } else {
+        keptCoachBookings.push(cb)
+      }
+    })
+
+    const newCoachBookingsFromSplit: CoachBooking[] = []
+    updatedBookings.forEach((b) => {
+      if (b.id.startsWith(`${bookingId}-S`) && b.coachId && b.coachHours && b.status === 'active') {
+        const alreadyExists = keptCoachBookings.some((cb) => cb.bookingId === b.id)
+        if (!alreadyExists) {
+          newCoachBookingsFromSplit.push({
+            id: `CB${Date.now()}-${b.id}`,
+            coachId: b.coachId,
+            coachName: b.coachName!,
+            date: b.date,
+            startTime: b.startTime,
+            endTime: b.endTime,
+            hours: b.coachHours,
+            bookingId: b.id,
+            memberId: currentMember.id,
+            memberName: currentMember.name,
+            createdAt: new Date().toISOString()
+          })
+        }
+      }
+    })
+
+    set((s) => ({
+      currentMember: {
+        ...s.currentMember,
+        balance: Math.round((s.currentMember.balance + refundAmount) * 100) / 100
+      },
+      refundRecords: [...s.refundRecords, refund],
+      coachBookings: [...keptCoachBookings, ...newCoachBookingsFromSplit]
+    }))
+
+    console.log('[Refund] Created refund', refund.id, 'amount:', refundAmount)
+    return {
+      success: true,
+      message: `已退还 ¥${refundAmount.toFixed(2)} 到余额`,
+      refund
+    }
+  },
+
+  getPaymentById: (id) => {
+    return get().paymentRecords.find((p) => p.id === id)
+  },
+
+  getRefundsByBookingId: (bookingId) => {
+    return get().refundRecords.filter(
+      (r) => r.originalBookingId === bookingId || r.refundedBookingIds.includes(bookingId)
+    )
+  },
+
+  getCoachOccupancy: (coachId, date) => {
+    return get().coachBookings.filter(
+      (cb) => cb.coachId === coachId && cb.date === date
+    )
+  },
+
+  isCoachSlotAvailable: (coachId, date, startTime, endTime) => {
+    const occupancy = get().getCoachOccupancy(coachId, date)
+    const toMinutes = (t: string) => {
+      const [h, m] = t.split(':').map(Number)
+      return h * 60 + m
+    }
+    const start = toMinutes(startTime)
+    const end = toMinutes(endTime)
+
+    for (const cb of occupancy) {
+      const cbStart = toMinutes(cb.startTime)
+      const cbEnd = toMinutes(cb.endTime)
+      if (start < cbEnd && end > cbStart) {
+        return false
+      }
+    }
     return true
   },
 

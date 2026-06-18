@@ -2,26 +2,290 @@
 
 .container {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100rpx $page-padding;
+  background: $color-bg-page;
+  padding-bottom: 200rpx;
 }
 
-.icon {
-  font-size: 160rpx;
-  margin-bottom: $spacing-lg;
+.scroll {
+  padding: 0 $page-padding;
+  height: calc(100vh - 200rpx);
+}
+
+.header {
+  padding: $spacing-lg 0;
 }
 
 .title {
-  font-size: $font-size-xl;
+  font-size: $font-size-xxl;
   font-weight: $font-weight-bold;
+  color: $color-primary-dark;
+  margin-bottom: $spacing-xs;
+}
+
+.subtitle {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.section {
+  margin-bottom: $spacing-lg;
+}
+
+.sectionTitle {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
   color: $color-text-primary;
+  margin-bottom: $spacing-sm;
+  display: block;
+}
+
+.card {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  box-shadow: $shadow-card;
   margin-bottom: $spacing-sm;
 }
 
-.desc {
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $spacing-xs 0;
+}
+
+.label {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.value {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+  text-align: right;
+  flex: 1;
+  margin-left: $spacing-md;
+}
+
+.labelDiscount {
+  font-size: $font-size-sm;
+  color: $color-primary;
+  font-weight: $font-weight-medium;
+}
+
+.valueDiscount {
+  font-size: $font-size-sm;
+  color: $color-primary;
+  font-weight: $font-weight-semibold;
+}
+
+.divider {
+  height: 1rpx;
+  background: $color-border-light;
+  margin: $spacing-sm 0;
+}
+
+.rowBold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: $spacing-xs;
+}
+
+.labelBold {
   font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+}
+
+.valueBold {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: $color-price;
+}
+
+.orderHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: $spacing-sm;
+  padding-bottom: $spacing-sm;
+  border-bottom: 1rpx solid $color-border-light;
+}
+
+.orderNum {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-primary;
+}
+
+.orderTotal {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  color: $color-price;
+}
+
+.payMethod {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $spacing-sm 0;
+  border-bottom: 1rpx solid $color-border-light;
+
+  &:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  &:first-child {
+    padding-top: 0;
+  }
+}
+
+.payLeft {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.payIcon {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: $radius-md;
+  background: $color-primary-bg;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+}
+
+.payText {
+  display: flex;
+  flex-direction: column;
+}
+
+.payTitle {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  color: $color-text-primary;
+}
+
+.payDesc {
+  font-size: $font-size-xs;
   color: $color-text-tertiary;
+  margin-top: 4rpx;
+}
+
+.insufficient {
+  color: $color-danger;
+  font-weight: $font-weight-medium;
+}
+
+.payRight {
+  display: flex;
+  align-items: center;
+}
+
+.payAmount {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-price;
+}
+
+.balanceCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  box-shadow: $shadow-card;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.balanceLeft {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.balanceLabel {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.balanceValue {
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  color: $color-primary-dark;
+}
+
+.balanceTag {
+  padding: $spacing-xs $spacing-md;
+  border-radius: $radius-round;
+  background: $color-danger-bg;
+  color: $color-danger;
+  font-size: $font-size-xs;
+  font-weight: $font-weight-medium;
+
+  &.sufficient {
+    background: $color-success-bg;
+    color: $color-success;
+  }
+}
+
+.bottomBar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: $color-bg-card;
+  padding: $spacing-md $page-padding;
+  padding-bottom: calc(#{$spacing-md} + env(safe-area-inset-bottom));
+  box-shadow: $shadow-float;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 100;
+}
+
+.bottomInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
+.bottomLabel {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.bottomPrice {
+  font-size: $font-size-xxl;
+  font-weight: $font-weight-bold;
+  color: $color-price;
+  line-height: 1.2;
+}
+
+.confirmBtn {
+  @include button-reset;
+  height: $button-height-lg;
+  padding: 0 $spacing-xl * 1.5;
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+  color: $color-text-white;
+  border-radius: $radius-button;
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  transition: all $transition-base;
+
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
+
+  &.btnDisabled {
+    background: $color-bg-disabled;
+    color: $color-text-disabled;
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }

@@ -206,9 +206,21 @@
   margin-bottom: $spacing-sm;
 }
 
+.modalInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+}
+
 .modalInfoText {
   font-size: $font-size-sm;
   color: $color-text-secondary;
+}
+
+.modalInfoSub {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  padding-left: $spacing-sm;
 }
 
 .modalHighlight {

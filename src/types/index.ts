@@ -79,3 +79,48 @@ export interface Member {
   balance: number
   totalHours: number
 }
+
+export interface PaymentRecord {
+  id: string
+  bookingIds: string[]
+  memberId: string
+  memberName: string
+  originalAmount: number
+  courtFeeTotal: number
+  coachFeeTotal: number
+  discountAmount: number
+  balanceUsed: number
+  payAmount: number
+  payMethod: 'balance' | 'wechat' | 'alipay' | 'mixed'
+  status: 'success' | 'failed' | 'pending' | 'refunded'
+  createdAt: string
+}
+
+export interface RefundRecord {
+  id: string
+  relatedPaymentId: string
+  originalBookingId: string
+  refundedBookingIds: string[]
+  memberId: string
+  memberName: string
+  originalPayAmount: number
+  refundAmount: number
+  refundMethod: 'balance'
+  status: 'pending' | 'completed'
+  reason: string
+  createdAt: string
+}
+
+export interface CoachBooking {
+  id: string
+  coachId: string
+  coachName: string
+  date: string
+  startTime: string
+  endTime: string
+  hours: number
+  bookingId: string
+  memberId: string
+  memberName: string
+  createdAt: string
+}
