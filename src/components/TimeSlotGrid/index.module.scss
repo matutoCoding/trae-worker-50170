@@ -1,0 +1,113 @@
+@use '@/styles/variables.scss' as *;
+
+.container {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  box-shadow: $shadow-card;
+}
+
+.title {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: $spacing-md;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: $spacing-lg;
+  margin-bottom: $spacing-lg;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: $spacing-xs;
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.legendDot {
+  width: 24rpx;
+  height: 24rpx;
+  border-radius: $radius-sm;
+
+  &.available {
+    background: $color-bg-card;
+    border: 2rpx solid $color-border;
+  }
+
+  &.selected {
+    background: $color-primary;
+    border: 2rpx solid $color-primary;
+  }
+
+  &.booked {
+    background: $color-booked;
+    border: 2rpx solid $color-booked;
+  }
+}
+
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+}
+
+.slot {
+  @include button-reset;
+  width: calc((100% - 48rpx) / 4);
+  height: 72rpx;
+  border-radius: $radius-md;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-medium;
+  transition: all $transition-fast;
+  background: $color-bg-card;
+  border: 2rpx solid $color-border;
+  color: $color-text-primary;
+  white-space: nowrap;
+
+  &.available {
+    background: $color-bg-card;
+    border: 2rpx solid $color-border;
+    color: $color-text-primary;
+
+    &:active {
+      background: rgba(22, 163, 74, 0.08);
+      border-color: $color-primary-light;
+    }
+  }
+
+  &.selected {
+    background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+    border: 2rpx solid $color-primary;
+    color: $color-text-white;
+  }
+
+  &.booked {
+    background: $color-bg-disabled;
+    border: 2rpx solid $color-bg-disabled;
+    color: $color-text-disabled;
+  }
+}
+
+.tipBar {
+  margin-top: $spacing-md;
+  padding: $spacing-md;
+  background: rgba(245, 158, 11, 0.1);
+  border-radius: $radius-md;
+  border: 1rpx solid rgba(245, 158, 11, 0.3);
+}
+
+.tipText {
+  font-size: $font-size-xs;
+  color: $color-tip;
+  line-height: $line-height-tight;
+}
+
+.tipHighlight {
+  color: $color-tip;
+  font-weight: $font-weight-semibold;
+}

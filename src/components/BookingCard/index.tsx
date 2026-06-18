@@ -1,0 +1,102 @@
+import React from 'react'
+import { View, Text, Button } from '@tarojs/components'
+import classnames from 'classnames'
+import Taro from '@tarojs/taro'
+import type { Booking } from '@/types'
+import { formatDuration } from '@/utils/time'
+import styles from './index.module.scss'
+
+interface BookingCardProps {
+  booking: Booking
+  onViewBill?: (booking: Booking) => void
+  onCancel?: (booking: Booking) => void
+}
+
+const statusMap: Record<Booking['status'], { text: string; className: string }> = {
+  active: { text: '进行中', className: 'active' },
+  completed: { text: '已完成', className: 'completed' },
+  cancelled: { text: '已取消', className: 'cancelled' }
+}
+
+const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel }) => {
+  const status = statusMap[booking.status]
+
+  const handleCancel = () => {
+    Taro.showModal({
+      title: '确认取消',
+      content: `确定要取消 ${booking.courtName} ${booking.startTime}-${booking.endTime} 的预约吗？`,
+      success: (res) => {
+        if (res.confirm) {
+          onCancel?.(booking)
+        }
+      }
+    })
+  }
+
+  const handleViewBill = () => {
+    onViewBill?.(booking)
+  }
+
+  return (
+    <View className={styles.card}>
+      <View className={styles.header}>
+        <Text className={styles.courtName}>{booking.courtName}</Text>
+        <View className={classnames(styles.statusTag, styles[status.className])}>
+          {status.text}
+        </View>
+      </View>
+
+      <View className={styles.timeBlock}>
+        <Text className={styles.timeText}>
+          {booking.startTime} - {booking.endTime}
+        </Text>
+        {booking.isMerged && (
+          <View className={styles.mergedBadge}>已连订{booking.slots.length}小时</View>
+        )}
+        {booking.coachName && (
+          <View className={styles.coachBadge}>教练：{booking.coachName}</View>
+        )}
+      </View>
+
+      <View className={styles.infoRow}>
+        <Text className={styles.infoLabel}>日期</Text>
+        <Text className={styles.infoValue}>{booking.date}</Text>
+      </View>
+
+      {booking.priceDetail && booking.priceDetail.length > 0 && (
+        <View className={styles.infoRow}>
+          <Text className={styles.infoLabel}>计费方式</Text>
+          <Text className={styles.infoValue}>
+            阶梯计价 · 共{booking.priceDetail.length}档
+          </Text>
+        </View>
+      )}
+
+      <View className={styles.footer}>
+        <Text className={styles.durationText}>{formatDuration(booking.duration)}</Text>
+        <Text className={styles.priceText}>¥{booking.totalPrice.toFixed(2)}</Text>
+      </View>
+
+      {booking.status === 'active' && (
+        <View className={styles.actions}>
+          <Button className={classnames(styles.actionBtn, styles.ghost)} onClick={handleViewBill}>
+            账单详情
+          </Button>
+          <Button className={classnames(styles.actionBtn, styles.danger)} onClick={handleCancel}>
+            取消预约
+          </Button>
+        </View>
+      )}
+
+      {booking.status !== 'active' && (
+        <View className={styles.actions}>
+          <Button className={classnames(styles.actionBtn, styles.ghost)} onClick={handleViewBill}>
+            查看账单
+          </Button>
+        </View>
+      )}
+    </View>
+  )
+}
+
+export default BookingCard
