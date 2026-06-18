@@ -2,26 +2,196 @@
 
 .container {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 100rpx $page-padding;
+  padding: 0 $page-padding;
+  padding-bottom: 180rpx;
 }
 
-.icon {
-  font-size: 160rpx;
-  margin-bottom: $spacing-lg;
+.header {
+  padding-top: $spacing-lg;
+  padding-bottom: $spacing-md;
 }
 
 .title {
-  font-size: $font-size-xl;
+  font-size: $font-size-xxl;
   font-weight: $font-weight-bold;
-  color: $color-text-primary;
-  margin-bottom: $spacing-sm;
+  color: $color-primary-dark;
+  margin-bottom: $spacing-xs;
 }
 
-.desc {
+.subtitle {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.hoursCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  margin-bottom: $spacing-lg;
+  box-shadow: $shadow-card;
+}
+
+.hoursLabel {
   font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: $spacing-md;
+}
+
+.hoursControl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-xl;
+  margin-bottom: $spacing-md;
+}
+
+.hoursBtn {
+  @include button-reset;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: $radius-round;
+  background: $color-primary-bg;
+  color: $color-primary;
+  font-size: $font-size-xl;
+  font-weight: $font-weight-bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all $transition-fast;
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &.hoursBtnDisabled {
+    background: $color-bg-disabled;
+    color: $color-text-disabled;
+  }
+}
+
+.hoursValue {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 160rpx;
+}
+
+.hoursNumber {
+  font-size: 64rpx;
+  font-weight: $font-weight-bold;
+  color: $color-primary;
+  line-height: 1;
+}
+
+.hoursUnit {
+  font-size: $font-size-md;
+  color: $color-text-secondary;
+  margin-left: $spacing-xs;
+}
+
+.hoursQuick {
+  display: flex;
+  justify-content: center;
+  gap: $spacing-sm;
+}
+
+.hoursQuickItem {
+  padding: $spacing-xs $spacing-lg;
+  border-radius: $radius-round;
+  background: $color-bg-hover;
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  font-weight: $font-weight-medium;
+  transition: all $transition-fast;
+
+  &.hoursQuickActive {
+    background: $color-primary;
+    color: $color-text-white;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.sectionTitle {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: $spacing-md;
+  margin-top: $spacing-lg;
+}
+
+.bottomBar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: $color-bg-card;
+  padding: $spacing-md $page-padding;
+  padding-bottom: calc(#{$spacing-md} + env(safe-area-inset-bottom));
+  box-shadow: $shadow-float;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 100;
+}
+
+.bottomInfo {
+  display: flex;
+  align-items: center;
+  gap: $spacing-md;
+}
+
+.bottomAvatar {
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: $radius-round;
+}
+
+.bottomText {
+  flex: 1;
+}
+
+.bottomName {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  display: block;
+}
+
+.bottomLevel {
+  font-size: $font-size-xs;
   color: $color-text-tertiary;
+}
+
+.bottomRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: $spacing-xs;
+}
+
+.bottomPrice {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  color: $color-price;
+}
+
+.bottomBtn {
+  @include button-reset;
+  height: $button-height-md;
+  padding: 0 $spacing-xl;
+  background: linear-gradient(135deg, $color-primary 0%, $color-primary-light 100%);
+  color: $color-text-white;
+  border-radius: $radius-button;
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  transition: all $transition-base;
+
+  &:active {
+    transform: scale(0.97);
+    opacity: 0.9;
+  }
 }

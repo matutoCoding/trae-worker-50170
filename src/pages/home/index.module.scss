@@ -3,7 +3,7 @@
 .container {
   min-height: 100vh;
   padding: 0 $page-padding;
-  padding-bottom: 200rpx;
+  padding-bottom: 280rpx;
 }
 
 .heroSection {
@@ -74,6 +74,193 @@
   color: $color-text-primary;
   margin-bottom: $spacing-md;
   margin-top: $spacing-lg;
+}
+
+.sectionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: $spacing-lg;
+  margin-bottom: $spacing-md;
+
+  .sectionTitle {
+    margin: 0;
+  }
+}
+
+.clearCoach {
+  font-size: $font-size-sm;
+  color: $color-text-tertiary;
+}
+
+.warningBar {
+  margin-top: $spacing-md;
+  padding: $spacing-md;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1rpx solid rgba(245, 158, 11, 0.3);
+  border-radius: $radius-md;
+}
+
+.warningText {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+  line-height: $line-height-tight;
+}
+
+.warningHighlight {
+  color: $color-tip;
+  font-weight: $font-weight-semibold;
+}
+
+.breakdownCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-md $spacing-lg;
+  margin-top: $spacing-md;
+  box-shadow: $shadow-card;
+}
+
+.breakdownTitle {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: $spacing-sm;
+}
+
+.breakdownItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: $spacing-xs 0;
+}
+
+.breakdownTime {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+}
+
+.breakdownPrice {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-price;
+}
+
+.coachScroll {
+  margin-bottom: $spacing-md;
+}
+
+.coachList {
+  @include scroll-x-container;
+  padding-bottom: $spacing-xs;
+  display: flex;
+  gap: $spacing-sm;
+}
+
+.coachItem {
+  @include scroll-x-item(180rpx);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  padding: $spacing-md $spacing-sm;
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  border: 2rpx solid transparent;
+  box-shadow: $shadow-card;
+  transition: all $transition-fast;
+  margin-right: $spacing-sm;
+
+  &.coachSelected {
+    border-color: $color-primary;
+    background: rgba(22, 163, 74, 0.05);
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
+}
+
+.coachAvatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: $radius-round;
+  margin-bottom: $spacing-xs;
+}
+
+.coachName {
+  font-size: $font-size-sm;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
+  margin-bottom: 4rpx;
+}
+
+.coachLevel {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  margin-bottom: 4rpx;
+}
+
+.coachPrice {
+  font-size: $font-size-xs;
+  color: $color-price;
+  font-weight: $font-weight-semibold;
+}
+
+.coachHourCard {
+  background: $color-bg-card;
+  border-radius: $radius-lg;
+  padding: $spacing-md $spacing-lg;
+  box-shadow: $shadow-card;
+}
+
+.coachHourLabel {
+  font-size: $font-size-sm;
+  color: $color-text-secondary;
+  margin-bottom: $spacing-sm;
+}
+
+.coachHourControl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $spacing-lg;
+  margin-bottom: $spacing-sm;
+}
+
+.hourBtn {
+  @include button-reset;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: $radius-round;
+  background: $color-primary-bg;
+  color: $color-primary;
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:active {
+    transform: scale(0.95);
+  }
+
+  &.hourBtnDisabled {
+    background: $color-bg-disabled;
+    color: $color-text-disabled;
+  }
+}
+
+.hourValue {
+  font-size: $font-size-lg;
+  font-weight: $font-weight-bold;
+  color: $color-text-primary;
+  min-width: 160rpx;
+  text-align: center;
+}
+
+.coachHourPrice {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+  text-align: center;
 }
 
 .summaryBar {

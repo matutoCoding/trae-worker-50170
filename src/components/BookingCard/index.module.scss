@@ -142,6 +142,11 @@
     color: $color-text-white;
   }
 
+  &.warning {
+    background: rgba(245, 158, 11, 0.1);
+    color: $color-tip;
+  }
+
   &.danger {
     background: rgba(245, 63, 63, 0.1);
     color: $color-error;

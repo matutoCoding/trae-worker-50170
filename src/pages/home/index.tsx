@@ -1,36 +1,58 @@
 import React, { useState, useEffect, useMemo } from 'react'
-import { View, Text, ScrollView, Button } from '@tarojs/components'
+import { View, Text, ScrollView, Button, Image } from '@tarojs/components'
 import classnames from 'classnames'
 import Taro from '@tarojs/taro'
 import { useBookingStore } from '@/store/booking'
-import { getDateList } from '@/utils/time'
+import { getDateList, mergeAdjacentSlots } from '@/utils/time'
 import CourtCard from '@/components/CourtCard'
 import TimeSlotGrid from '@/components/TimeSlotGrid'
-import type { Court, TimeSlot } from '@/types'
+import type { Court, TimeSlot, Coach } from '@/types'
 import styles from './index.module.scss'
 
 const HomePage: React.FC = () => {
   const {
     courts,
+    coaches,
     selectedDate,
     selectedCourtId,
     selectedSlots,
     courtSlots,
+    selectedCoachId,
+    coachHours,
     setSelectedDate,
     setSelectedCourt,
     toggleSlot,
+    setSelectedCoach,
+    setCoachHours,
     createBooking,
     getSelectedTotalHours,
     getSelectedPriceInfo,
-    loadCourtSlots
+    getCoachPrice,
+    getTotalPrice,
+    loadCourtSlots,
+    isSelectedSlotsContinuous
   } = useBookingStore()
 
   const dateList = useMemo(() => getDateList(7), [])
   const totalHours = getSelectedTotalHours()
   const priceInfo = getSelectedPriceInfo()
+  const coachPrice = getCoachPrice()
+  const totalPrice = getTotalPrice()
+  const isContinuous = isSelectedSlotsContinuous()
 
   const selectedCourt = courts.find((c) => c.id === selectedCourtId)
   const currentSlots = courtSlots[`${selectedCourtId}-${selectedDate}`] || []
+  const selectedCoach = coaches.find((c) => c.id === selectedCoachId)
+
+  const slotGroups = useMemo(() => {
+    if (selectedSlots.length === 0) return []
+    return mergeAdjacentSlots(selectedSlots)
+  }, [selectedSlots])
+
+  const availableCoaches = useMemo(
+    () => coaches.filter((c) => c.status === 'available'),
+    [coaches]
+  )
 
   useEffect(() => {
     if (courts.length > 0 && !selectedCourtId) {
@@ -42,8 +64,14 @@ const HomePage: React.FC = () => {
   }, [courts, selectedCourtId, setSelectedCourt])
 
   useEffect(() => {
-    console.log('[HomePage] Selected:', { date: selectedDate, court: selectedCourtId, slots: selectedSlots.length })
-  }, [selectedDate, selectedCourtId, selectedSlots])
+    console.log('[HomePage] Selected:', {
+      date: selectedDate,
+      court: selectedCourtId,
+      slots: selectedSlots.length,
+      groups: slotGroups.length,
+      coach: selectedCoachId
+    })
+  }, [selectedDate, selectedCourtId, selectedSlots, slotGroups.length, selectedCoachId])
 
   const handleCourtSelect = (court: Court) => {
     if (court.status === 'maintenance') {
@@ -57,18 +85,48 @@ const HomePage: React.FC = () => {
     toggleSlot(slot)
   }
 
+  const handleCoachSelect = (coach: Coach) => {
+    if (selectedCoachId === coach.id) {
+      setSelectedCoach(null)
+    } else {
+      setSelectedCoach(coach.id)
+    }
+  }
+
   const handleBook = () => {
     if (selectedSlots.length === 0) {
       Taro.showToast({ title: '请先选择时段', icon: 'none' })
       return
     }
-    const booking = createBooking()
-    if (booking) {
-      Taro.showToast({ title: '预约成功', icon: 'success' })
+
+    if (!isContinuous) {
+      Taro.showModal({
+        title: '时段不连续',
+        content: `您选择了 ${slotGroups.length} 段不连续的时段，将拆分为 ${slotGroups.length} 个订单分别计费，是否继续？`,
+        confirmText: '继续预约',
+        cancelText: '我再想想',
+        success: (res) => {
+          if (res.confirm) {
+            doCreateBooking()
+          }
+        }
+      })
+    } else {
+      doCreateBooking()
+    }
+  }
+
+  const doCreateBooking = () => {
+    const bookings = createBooking()
+    if (bookings && bookings.length > 0) {
+      Taro.showToast({
+        title: `预约成功·${bookings.length}单`,
+        icon: 'success'
+      })
       if (selectedCourtId) {
         loadCourtSlots(selectedCourtId, selectedDate)
       }
-      console.log('[HomePage] Booking created:', booking.id)
+      console.log('[HomePage]', bookings.length, 'bookings created:', bookings.map((b) => b.id))
     }
   }
 
@@ -109,6 +167,96 @@ const HomePage: React.FC = () => {
             onToggle={handleSlotToggle}
             tierHint={priceInfo.hint}
           />
+
+          {totalHours > 0 && !isContinuous && (
+            <View className={styles.warningBar}>
+              <Text className={styles.warningText}>
+                ⚠️ 时段不连续，将拆分为 <Text className={styles.warningHighlight}>{slotGroups.length} 个订单</Text>
+                ，每单独立按阶梯计费
+              </Text>
+            </View>
+          )}
+
+          {totalHours > 0 && slotGroups.length > 0 && (
+            <View className={styles.breakdownCard}>
+              <Text className={styles.breakdownTitle}>📋 订单明细</Text>
+              {slotGroups.map((group, idx) => {
+                const startTime = group[0].startTime
+                const endTime = group[group.length - 1].endTime
+                const dur = group.length
+                const { total } = getSelectedPriceInfo()
+                const perGroupTotal =
+                  slotGroups.length === 1 ? total : (total / slotGroups.length).toFixed(2)
+                return (
+                  <View key={idx} className={styles.breakdownItem}>
+                    <Text className={styles.breakdownTime}>
+                      第{idx + 1}单 · {startTime}-{endTime}
+                    </Text>
+                    <Text className={styles.breakdownPrice}>¥{perGroupTotal}</Text>
+                  </View>
+                )
+              })}
+            </View>
+          )}
+        </>
+      )}
+
+      {selectedCourt && totalHours > 0 && (
+        <>
+          <View className={styles.sectionHeader}>
+            <Text className={styles.sectionTitle}>🎯 陪练教练（可选）</Text>
+            {selectedCoach && (
+              <Text className={styles.clearCoach} onClick={() => setSelectedCoach(null)}>
+                不选教练
+              </Text>
+            )}
+          </View>
+
+          <ScrollView className={styles.coachScroll} scrollX enhanced showScrollbar={false}>
+            <View className={styles.coachList}>
+              {availableCoaches.map((coach) => (
+                <View
+                  key={coach.id}
+                  className={classnames(
+                    styles.coachItem,
+                    selectedCoachId === coach.id && styles.coachSelected
+                  )}
+                  onClick={() => handleCoachSelect(coach)}
+                >
+                  <Image className={styles.coachAvatar} src={coach.avatar} mode="aspectFill" />
+                  <Text className={styles.coachName}>{coach.name}</Text>
+                  <Text className={styles.coachLevel}>{coach.level}</Text>
+                  <Text className={styles.coachPrice}>¥{coach.pricePerHour}/h</Text>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+
+          {selectedCoach && (
+            <View className={styles.coachHourCard}>
+              <Text className={styles.coachHourLabel}>加钟时长</Text>
+              <View className={styles.coachHourControl}>
+                <Button
+                  className={classnames(styles.hourBtn, coachHours <= 1 && styles.hourBtnDisabled)}
+                  onClick={() => setCoachHours(coachHours - 1)}
+                  disabled={coachHours <= 1}
+                >
+                  -
+                </Button>
+                <Text className={styles.hourValue}>{coachHours} 小时</Text>
+                <Button
+                  className={classnames(styles.hourBtn, coachHours >= 8 && styles.hourBtnDisabled)}
+                  onClick={() => setCoachHours(coachHours + 1)}
+                  disabled={coachHours >= 8}
+                >
+                  +
+                </Button>
+              </View>
+              <Text className={styles.coachHourPrice}>
+                教练费：¥{coachPrice.toFixed(2)} ({selectedCoach.name} × {coachHours}h)
+              </Text>
+            </View>
+          )}
         </>
       )}
 
@@ -116,17 +264,22 @@ const HomePage: React.FC = () => {
         {totalHours > 0 && (
           <View className={styles.summaryRow}>
             <View className={styles.summaryInfo}>
-              {priceInfo.hint && priceInfo.hint.nextTier && (
+              {priceInfo.hint && priceInfo.hint.nextTier && isContinuous && (
                 <Text className={styles.tipText}>
                   再加 {priceInfo.hint.hoursToNext}小时享 ¥{priceInfo.hint.nextTier.unitPrice}/小时
                 </Text>
               )}
               <Text className={styles.summaryText}>
-                已选 <Text className={styles.summaryHighlight}>{totalHours}</Text> 小时
-                {selectedSlots.length > 1 && <Text className={styles.summaryHighlight}>（已连订合并）</Text>}
+                场地 <Text className={styles.summaryHighlight}>{totalHours}h</Text>
+                {selectedCoach && (
+                  <Text>
+                    {' + '}
+                    教练 <Text className={styles.summaryHighlight}>{coachHours}h</Text>
+                  </Text>
+                )}
               </Text>
             </View>
-            <Text className={styles.summaryPrice}>¥{priceInfo.total.toFixed(2)}</Text>
+            <Text className={styles.summaryPrice}>¥{totalPrice.toFixed(2)}</Text>
           </View>
         )}
         <Button
@@ -134,7 +287,11 @@ const HomePage: React.FC = () => {
           onClick={handleBook}
           disabled={totalHours === 0}
         >
-          {totalHours === 0 ? '请选择时段' : `确认预约 · ¥${priceInfo.total.toFixed(2)}`}
+          {totalHours === 0
+            ? '请选择时段'
+            : isContinuous
+              ? `确认预约 · ¥${totalPrice.toFixed(2)}`
+              : `生成${slotGroups.length}个订单 · ¥${totalPrice.toFixed(2)}`}
         </Button>
       </View>
     </View>

@@ -10,6 +10,7 @@ interface BookingCardProps {
   booking: Booking
   onViewBill?: (booking: Booking) => void
   onCancel?: (booking: Booking) => void
+  onPartialCancel?: (booking: Booking) => void
 }
 
 const statusMap: Record<Booking['status'], { text: string; className: string }> = {
@@ -18,13 +19,15 @@ const statusMap: Record<Booking['status'], { text: string; className: string }> 
   cancelled: { text: '已取消', className: 'cancelled' }
 }
 
-const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel }) => {
+const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel, onPartialCancel }) => {
   const status = statusMap[booking.status]
 
   const handleCancel = () => {
     Taro.showModal({
       title: '确认取消',
-      content: `确定要取消 ${booking.courtName} ${booking.startTime}-${booking.endTime} 的预约吗？`,
+      content: `确定要取消 ${booking.courtName} ${booking.startTime}-${booking.endTime} 的全部预约吗？`,
+      confirmText: '全部取消',
+      cancelText: '我再想想',
       success: (res) => {
         if (res.confirm) {
           onCancel?.(booking)
@@ -33,9 +36,17 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel
     })
   }
 
+  const handlePartialCancel = () => {
+    onPartialCancel?.(booking)
+  }
+
   const handleViewBill = () => {
     onViewBill?.(booking)
   }
+
+  const coachFee = booking.coachId && booking.coachHours
+    ? `（含教练 ${booking.coachHours}h）`
+    : ''
 
   return (
     <View className={styles.card}>
@@ -54,7 +65,7 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel
           <View className={styles.mergedBadge}>已连订{booking.slots.length}小时</View>
         )}
         {booking.coachName && (
-          <View className={styles.coachBadge}>教练：{booking.coachName}</View>
+          <View className={styles.coachBadge}>{booking.coachName}陪练</View>
         )}
       </View>
 
@@ -73,7 +84,10 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel
       )}
 
       <View className={styles.footer}>
-        <Text className={styles.durationText}>{formatDuration(booking.duration)}</Text>
+        <Text className={styles.durationText}>
+          {formatDuration(booking.duration)}
+          {booking.coachHours ? ` + 教练${booking.coachHours}h` : ''}
+        </Text>
         <Text className={styles.priceText}>¥{booking.totalPrice.toFixed(2)}</Text>
       </View>
 
@@ -82,8 +96,16 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel
           <Button className={classnames(styles.actionBtn, styles.ghost)} onClick={handleViewBill}>
             账单详情
           </Button>
+          {booking.slots.length > 1 && (
+            <Button
+              className={classnames(styles.actionBtn, styles.warning)}
+              onClick={handlePartialCancel}
+            >
+              部分退订
+            </Button>
+          )}
           <Button className={classnames(styles.actionBtn, styles.danger)} onClick={handleCancel}>
-            取消预约
+            全部取消
           </Button>
         </View>
       )}
