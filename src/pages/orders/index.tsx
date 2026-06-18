@@ -14,11 +14,11 @@ const OrdersPage: React.FC = () => {
   const {
     bookings,
     currentMember,
-    cancelBooking,
     cancelBookingWithRefund,
     priceTiers,
     getRefundsByBookingId,
-    coaches
+    coaches,
+    previewPartialCancel
   } = useBookingStore()
   const [activeTab, setActiveTab] = useState<TabType>('all')
   const [partialCancelVisible, setPartialCancelVisible] = useState(false)
@@ -51,37 +51,26 @@ const OrdersPage: React.FC = () => {
 
   const refundInfo = useMemo(() => {
     if (!currentBooking || cancelSlotIds.length === 0) {
-      return { refundAmount: 0, cancelledCourtFee: 0, cancelledCoachFee: 0 }
-    }
-    const cancelHours = cancelSlotIds.length
-    const originalRatio = cancelHours / currentBooking.slots.length
-    const originalCoachHours = currentBooking.coachHours || 0
-    const floorCoachHours = Math.floor(originalRatio * originalCoachHours)
-    let coachFeeInCancelled = 0
-    if (currentBooking.coachId && originalCoachHours > 0) {
-      const coach = coaches.find((c) => c.id === currentBooking.coachId)
-      if (coach) {
-        coachFeeInCancelled = floorCoachHours * coach.pricePerHour
+      return {
+        refundAmount: 0,
+        cancelledCourtFee: 0,
+        cancelledCoachFee: 0,
+        cancelledCoachHours: 0,
+        keptCoachHours: currentBooking?.coachHours || 0
       }
     }
-    const priceDetail = currentBooking.priceDetail || []
-    let cancelledCourtFee = 0
-    let hoursLeftToCancel = cancelHours
-    for (const tier of priceDetail) {
-      if (hoursLeftToCancel <= 0) break
-      const hoursInTier = Math.min(tier.hours, hoursLeftToCancel)
-      cancelledCourtFee += hoursInTier * tier.unitPrice
-      hoursLeftToCancel -= hoursInTier
-    }
-    if (cancelledCourtFee === 0) {
-      cancelledCourtFee = cancelHours * (priceTiers[0]?.unitPrice || 120)
+    const preview = previewPartialCancel(currentBooking.id, cancelSlotIds)
+    if (!preview) {
+      return { refundAmount: 0, cancelledCourtFee: 0, cancelledCoachFee: 0, cancelledCoachHours: 0, keptCoachHours: 0 }
     }
     return {
-      refundAmount: Math.round((cancelledCourtFee + coachFeeInCancelled) * 100) / 100,
-      cancelledCourtFee: Math.round(cancelledCourtFee * 100) / 100,
-      cancelledCoachFee: Math.round(coachFeeInCancelled * 100) / 100
+      refundAmount: preview.refundAmount,
+      cancelledCourtFee: preview.cancelledCourtFee,
+      cancelledCoachFee: preview.cancelledCoachFee,
+      cancelledCoachHours: preview.cancelledCoachHours,
+      keptCoachHours: preview.keptCoachHours
     }
-  }, [currentBooking, cancelSlotIds, priceTiers, coaches])
+  }, [currentBooking, cancelSlotIds, previewPartialCancel])
 
   const tabs: { key: TabType; label: string }[] = [
     { key: 'all', label: '全部' },

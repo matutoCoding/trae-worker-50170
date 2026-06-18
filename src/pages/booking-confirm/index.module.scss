@@ -192,6 +192,45 @@
   color: $color-price;
 }
 
+.conflictCard {
+  background: rgba(254, 242, 242);
+  border: 2rpx solid rgba(220, 38, 38, 0.2);
+  border-radius: $radius-lg;
+  padding: $spacing-lg;
+  margin-bottom: $spacing-md;
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-md;
+}
+
+.conflictIcon {
+  font-size: 48rpx;
+  flex-shrink: 0;
+}
+
+.conflictText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.conflictTitle {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-danger;
+}
+
+.conflictDesc {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+}
+
+.conflictHint {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
 .balanceCard {
   background: $color-bg-card;
   border-radius: $radius-lg;

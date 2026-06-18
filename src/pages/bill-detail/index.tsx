@@ -16,7 +16,7 @@ const statusMap: Record<string, { text: string; className: string }> = {
 const BillDetailPage: React.FC = () => {
   const instance = getCurrentInstance()
   const bookingId = instance.router?.params?.id as string
-  const { getBookingById, priceTiers, coaches } = useBookingStore()
+  const { getBookingById, priceTiers, coaches, paymentRecords, getRefundsByBookingId } = useBookingStore()
 
   const booking = useMemo(() => {
     if (!bookingId) return undefined
@@ -24,6 +24,24 @@ const BillDetailPage: React.FC = () => {
   }, [bookingId, getBookingById])
 
   const status = booking ? statusMap[booking.status] || statusMap.active : null
+
+  const billPaymentInfo = useMemo(() => {
+    if (!booking) return null
+    const baseId = booking.id.replace(/-CAN\d*$|-S\d*$/, '')
+    const relatedPayment = paymentRecords.find((p) =>
+      p.bookingIds.some((id) => id === booking.id || id.startsWith(baseId))
+    )
+    const refunds = getRefundsByBookingId(booking.id)
+    const totalRefunded = Math.round(refunds.reduce((s, r) => s + r.refundAmount, 0) * 100) / 100
+    return {
+      payment: relatedPayment,
+      refunds,
+      totalRefunded,
+      netPaid: relatedPayment
+        ? Math.max(0, Math.round((relatedPayment.originalAmount - totalRefunded) * 100) / 100)
+        : booking.totalPrice
+    }
+  }, [booking, paymentRecords, getRefundsByBookingId])
 
   const courtFeeTotal = useMemo(() => {
     if (!booking?.priceDetail) return 0
@@ -192,6 +210,52 @@ const BillDetailPage: React.FC = () => {
           )}
         </View>
       </View>
+
+      {billPaymentInfo?.payment && (
+        <View className={styles.section}>
+          <Text className={styles.sectionTitle}>💳 支付与退款</Text>
+          <View className={styles.infoCard}>
+            <View className={styles.infoRow}>
+              <Text className={styles.infoLabel}>原支付金额</Text>
+              <Text className={styles.infoValue}>¥{billPaymentInfo.payment.originalAmount.toFixed(2)}</Text>
+            </View>
+            <View className={styles.infoRow}>
+              <Text className={styles.infoLabel}>支付方式</Text>
+              <Text className={styles.infoValue}>
+                {billPaymentInfo.payment.payMethod === 'balance' ? '会员余额' : billPaymentInfo.payment.payMethod === 'mixed' ? '余额+其他' : billPaymentInfo.payment.payMethod}
+              </Text>
+            </View>
+            <View className={styles.infoRow}>
+              <Text className={styles.infoLabel}>余额抵扣</Text>
+              <Text className={styles.infoValue}>-¥{billPaymentInfo.payment.balanceUsed.toFixed(2)}</Text>
+            </View>
+            {billPaymentInfo.totalRefunded > 0 && (
+              <>
+                <View className={styles.divider} />
+                <View className={styles.infoRow}>
+                  <Text className={styles.refundLabel}>已退款（{billPaymentInfo.refunds.length}笔）</Text>
+                  <Text className={styles.refundValue}>-¥{billPaymentInfo.totalRefunded.toFixed(2)}</Text>
+                </View>
+                {billPaymentInfo.refunds.map((r, i) => (
+                  <View key={r.id} className={styles.refundItem}>
+                    <Text className={styles.refundItemText}>
+                      · {new Date(r.createdAt).toLocaleString('zh-CN')} 退回
+                      {r.refundMethod === 'balance' ? '会员余额' : r.refundMethod}
+                      {r.reason ? `（${r.reason}）` : ''}
+                    </Text>
+                    <Text className={styles.refundItemAmount}>-¥{r.refundAmount.toFixed(2)}</Text>
+                  </View>
+                ))}
+                <View className={styles.divider} />
+                <View className={styles.infoRow}>
+                  <Text className={styles.netLabel}>实付净额</Text>
+                  <Text className={styles.netValue}>¥{billPaymentInfo.netPaid.toFixed(2)}</Text>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+      )}
 
       <View className={styles.section}>
         <Text className={styles.sectionTitle}>📋 订单信息</Text>

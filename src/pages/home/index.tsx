@@ -124,6 +124,26 @@ const HomePage: React.FC = () => {
   }
 
   const handleSlotToggle = (slot: TimeSlot) => {
+    if (selectedCoachId && slot.status === 'available') {
+      const toMin = (t: string) => {
+        const [h, m] = t.split(':').map(Number)
+        return h * 60 + m
+      }
+      const newStart = toMin(slot.startTime)
+      const newEnd = newStart + slot.duration * 60
+      const occupancy = getCoachOccupancy(selectedCoachId, selectedDate)
+      for (const cb of occupancy) {
+        const cbStart = toMin(cb.startTime)
+        const cbEnd = toMin(cb.endTime)
+        if (newStart < cbEnd && newEnd > cbStart) {
+          Taro.showToast({
+            title: `该时段与${cb.coachName}冲突`,
+            icon: 'none'
+          })
+          return
+        }
+      }
+    }
     toggleSlot(slot)
   }
 

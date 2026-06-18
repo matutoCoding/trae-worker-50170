@@ -1,7 +1,8 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { View, Text, Button } from '@tarojs/components'
 import classnames from 'classnames'
 import Taro from '@tarojs/taro'
+import { useBookingStore } from '@/store/booking'
 import type { Booking } from '@/types'
 import { formatDuration } from '@/utils/time'
 import styles from './index.module.scss'
@@ -20,7 +21,30 @@ const statusMap: Record<Booking['status'], { text: string; className: string }> 
 }
 
 const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel, onPartialCancel }) => {
+  const { paymentRecords, getRefundsByBookingId } = useBookingStore()
   const status = statusMap[booking.status]
+
+  const refundInfo = useMemo(() => {
+    const baseId = booking.id.replace(/-CAN\d*$|-S\d*$/, '')
+    const relatedPayment = paymentRecords.find((p) =>
+      p.bookingIds.some((id) => id === booking.id || id.startsWith(baseId))
+    )
+    const refunds = getRefundsByBookingId(booking.id)
+    let totalRefunded = 0
+    refunds.forEach((r) => {
+      totalRefunded += r.refundAmount
+    })
+    const originalPay = relatedPayment
+      ? relatedPayment.originalAmount
+      : booking.totalPrice
+    return {
+      hasPayment: !!relatedPayment,
+      originalPay,
+      totalRefunded: Math.round(totalRefunded * 100) / 100,
+      refundCount: refunds.length,
+      lastRefundMethod: refunds[refunds.length - 1]?.refundMethod
+    }
+  }, [booking.id, paymentRecords, getRefundsByBookingId])
 
   const handleCancel = () => {
     Taro.showModal({
@@ -90,6 +114,37 @@ const BookingCard: React.FC<BookingCardProps> = ({ booking, onViewBill, onCancel
         </Text>
         <Text className={styles.priceText}>¥{booking.totalPrice.toFixed(2)}</Text>
       </View>
+
+      {refundInfo.hasPayment && (
+        <View className={styles.paymentInfo}>
+          <View className={styles.paymentRow}>
+            <Text className={styles.paymentLabel}>原支付金额</Text>
+            <Text className={styles.paymentValue}>¥{refundInfo.originalPay.toFixed(2)}</Text>
+          </View>
+          {refundInfo.totalRefunded > 0 && (
+            <>
+              <View className={styles.paymentRow}>
+                <Text className={styles.refundLabel}>
+                  已退款{refundInfo.refundCount > 1 ? `（共${refundInfo.refundCount}笔）` : ''}
+                </Text>
+                <Text className={styles.refundValue}>-¥{refundInfo.totalRefunded.toFixed(2)}</Text>
+              </View>
+              <View className={styles.paymentRow}>
+                <Text className={styles.paymentLabel}>退款去向</Text>
+                <Text className={styles.paymentValue}>
+                  {refundInfo.lastRefundMethod === 'balance' ? '退回会员余额' : refundInfo.lastRefundMethod}
+                </Text>
+              </View>
+              <View className={styles.paymentRow}>
+                <Text className={styles.netLabel}>实付净额</Text>
+                <Text className={styles.netValue}>
+                  ¥{Math.max(0, Math.round((refundInfo.originalPay - refundInfo.totalRefunded) * 100) / 100).toFixed(2)}
+                </Text>
+              </View>
+            </>
+          )}
+        </View>
+      )}
 
       {booking.status === 'active' && (
         <View className={styles.actions}>

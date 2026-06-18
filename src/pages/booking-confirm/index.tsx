@@ -21,7 +21,8 @@ const BookingConfirmPage: React.FC = () => {
     loadCourtSlots,
     clearSelectedSlots,
     setSelectedCoach,
-    setCoachHours
+    setCoachHours,
+    isCoachSlotAvailable
   } = useBookingStore()
 
   const [loading, setLoading] = useState(false)
@@ -32,6 +33,20 @@ const BookingConfirmPage: React.FC = () => {
   const selectedCourt = courts.find((c) => c.id === selectedCourtId)
   const selectedCoach = coaches.find((c) => c.id === selectedCoachId)
 
+  const coachConflictInfo = useMemo(() => {
+    if (!selectedCoachId || splitPreview.length === 0) return { conflict: false, message: '' }
+    const coach = coaches.find((c) => c.id === selectedCoachId)
+    for (const p of splitPreview) {
+      if (p.coachHours > 0 && !isCoachSlotAvailable(selectedCoachId, selectedDate, p.startTime, p.endTime)) {
+        return {
+          conflict: true,
+          message: `${coach?.name || '教练'} 在 ${p.startTime}-${p.endTime} 时段已被占用`
+        }
+      }
+    }
+    return { conflict: false, message: '' }
+  }, [selectedCoachId, splitPreview, selectedDate, coaches, isCoachSlotAvailable])
+
   useEffect(() => {
     if (splitPreview.length === 0) {
       Taro.showToast({ title: '请先选择时段', icon: 'none' })
@@ -40,6 +55,15 @@ const BookingConfirmPage: React.FC = () => {
   }, [splitPreview.length])
 
   const handleConfirmPay = async () => {
+    if (coachConflictInfo.conflict) {
+      Taro.showModal({
+        title: '教练时段冲突',
+        content: coachConflictInfo.message + '\n请返回更换教练或时段',
+        showCancel: false,
+        confirmText: '知道了'
+      })
+      return
+    }
     if (!payment.isBalanceSufficient) {
       Taro.showModal({
         title: '余额不足',
@@ -217,6 +241,16 @@ const BookingConfirmPage: React.FC = () => {
         </View>
 
         <View className={styles.section}>
+          {coachConflictInfo.conflict && (
+            <View className={styles.conflictCard}>
+              <Text className={styles.conflictIcon}>⚠️</Text>
+              <View className={styles.conflictText}>
+                <Text className={styles.conflictTitle}>教练时段冲突</Text>
+                <Text className={styles.conflictDesc}>{coachConflictInfo.message}</Text>
+                <Text className={styles.conflictHint}>请返回更换教练或时段</Text>
+              </View>
+            </View>
+          )}
           <View className={styles.balanceCard}>
             <View className={styles.balanceLeft}>
               <Text className={styles.balanceLabel}>支付后余额</Text>
@@ -239,17 +273,19 @@ const BookingConfirmPage: React.FC = () => {
         <Button
           className={classnames(
             styles.confirmBtn,
-            !payment.isBalanceSufficient && styles.btnDisabled
+            (!payment.isBalanceSufficient || coachConflictInfo.conflict) && styles.btnDisabled
           )}
           onClick={handleConfirmPay}
-          disabled={loading || !payment.isBalanceSufficient}
+          disabled={loading || !payment.isBalanceSufficient || coachConflictInfo.conflict}
           loading={loading}
         >
           {loading
             ? '支付中...'
-            : payment.isBalanceSufficient
-              ? `确认支付 ¥${(payment.courtFeeTotal + payment.coachFeeTotal).toFixed(2)}`
-              : '余额不足'}
+            : coachConflictInfo.conflict
+              ? '教练时段冲突'
+              : payment.isBalanceSufficient
+                ? `确认支付 ¥${(payment.courtFeeTotal + payment.coachFeeTotal).toFixed(2)}`
+                : '余额不足'}
         </Button>
       </View>
     </View>

@@ -144,6 +144,55 @@
   }
 }
 
+.divider {
+  height: 1rpx;
+  background: $color-divider;
+  margin: $spacing-xs 0;
+}
+
+.refundLabel {
+  font-size: $font-size-sm;
+  color: $color-danger;
+  font-weight: $font-weight-medium;
+}
+
+.refundValue {
+  font-size: $font-size-sm;
+  color: $color-danger;
+  font-weight: $font-weight-semibold;
+}
+
+.refundItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: $spacing-sm;
+  margin-top: 4rpx;
+}
+
+.refundItemText {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.refundItemAmount {
+  font-size: $font-size-xs;
+  color: $color-danger;
+  font-weight: $font-weight-medium;
+}
+
+.netLabel {
+  font-size: $font-size-sm;
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
+}
+
+.netValue {
+  font-size: $font-size-lg;
+  color: $color-price;
+  font-weight: $font-weight-bold;
+}
+
 .priceCard {
   background: $color-bg-card;
   border-radius: $radius-lg;

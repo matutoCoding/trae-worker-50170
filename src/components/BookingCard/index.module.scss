@@ -118,6 +118,55 @@
   color: $color-price;
 }
 
+.paymentInfo {
+  margin-top: $spacing-md;
+  padding: $spacing-md;
+  background: $color-bg-hover;
+  border-radius: $radius-md;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-xs;
+}
+
+.paymentRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.paymentLabel {
+  font-size: $font-size-xs;
+  color: $color-text-tertiary;
+}
+
+.paymentValue {
+  font-size: $font-size-xs;
+  color: $color-text-secondary;
+}
+
+.refundLabel {
+  font-size: $font-size-xs;
+  color: $color-danger;
+}
+
+.refundValue {
+  font-size: $font-size-xs;
+  color: $color-danger;
+  font-weight: $font-weight-medium;
+}
+
+.netLabel {
+  font-size: $font-size-xs;
+  color: $color-text-primary;
+  font-weight: $font-weight-semibold;
+}
+
+.netValue {
+  font-size: $font-size-sm;
+  color: $color-price;
+  font-weight: $font-weight-bold;
+}
+
 .actions {
   display: flex;
   gap: $spacing-sm;
